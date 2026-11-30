@@ -6,6 +6,8 @@ build/
 *.swp
 *.swo
 .env
+bridge/.env
+web/.env.cloud
 
 bridge/data/
 __pycache__/

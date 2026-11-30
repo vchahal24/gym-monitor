@@ -22,6 +22,8 @@ shows the same information.
 | `tracker.py` | Node state: coordinator's stale-packet rules, WAITING / state / OFFLINE, heartbeats |
 | `sources.py` | XBee reader thread (reconnects when the adapter is unplugged) and the `--fake` nodes |
 | `store.py` | SQLite storage (`data/gym.db` by default, not committed) |
+| `cloud.py` | Optional upload of the recorded history and node status to Supabase for the hosted website |
+| `supabase/schema.sql` | The Supabase tables, access rules and Realtime setup |
 | `motion_config.py` | Reads the motion constants and both build profiles from `motion.h`, and checks that the nodes behave like the selected profile |
 
 ## Running it
@@ -54,6 +56,7 @@ uv run --python 3.11 server.py --port COM7 --check-links
 | `--cors` | Extra allowed website origins (comma separated, repeatable). The `GYM_BRIDGE_CORS` env var works too |
 | `--profile` | Firmware the nodes were flashed with: `gym` (default, PlatformIO env `esp32dev`), `bench` (`esp32dev-bench`) or `legacy` (the firmware from before the 5 s resting delay, until both nodes are reflashed). Sets the timing the website counts down with |
 | `--fake` | Generates `GT1` packets for both MACs and sends them through the same parser, following the same motion rules as the firmware. The 150 s script includes a knock, sets of reps with pauses, heartbeats, a reboot of Machine 2 (followed by a stale packet from the old boot, which gets dropped), a sensor error, and 20 s of silence from Machine 1, which goes OFFLINE after 16 s and comes back. Use `--profile bench` to see machines go AVAILABLE within the script |
+| `--no-cloud` | Don't upload to Supabase, even when `bridge/.env` has the keys |
 | `--fake-firmware` | With `--fake`: the profile the fake nodes run, when it should differ from `--profile`. `--profile gym --fake-firmware legacy` shows the mismatch warning |
 
 Open http://localhost:8000/api/health to check that it's up.
@@ -95,23 +98,44 @@ To change the timing: edit the constants in `hardware/include/motion.h`, run
 the motion tests, reflash both nodes and restart the bridge. The website picks
 the new values up from `/api/config`, so no web change is needed.
 
-## Hosting the website later (Vercel)
+## Cloud upload (Supabase)
 
-The bridge has to stay on the PC that has the USB coordinator, because Vercel
-can't reach USB. To let a hosted site collect a week of real data:
+The hosted website (Vercel) never connects to this PC. When `bridge/.env` has
+the Supabase keys, the bridge copies what it records to Supabase, and the site
+reads it from there. The site works the same whether or not the PC is on. Setup
+steps are under "Hosting" in the root `README.md`.
 
-1. **Tunnel (least work):** keep the bridge running on the PC and expose port
-   8000 with a tunnel (Cloudflare Tunnel, Tailscale Funnel, ngrok). Build the
-   site with `VITE_API_URL=https://<tunnel-host>` and start the bridge with
-   `--cors https://<your-site>.vercel.app`. The data stays in
-   `bridge/data/gym.db` on the PC, and the site shows "Bridge offline" whenever
-   the PC is off. The API is read-only (GET and WebSocket), but anyone with the
-   URL can read it.
-2. **Push to a hosted database:** have the bridge also write each event and
-   interval to a hosted store (Postgres, Supabase, Turso), and serve the same
-   Bridge API v1 from a serverless function. More work, but the site keeps its
-   history when the PC is off. Live updates would need polling or the
-   database's realtime feature in place of `/ws`.
+```sh
+cp bridge/.env.example bridge/.env   # then fill in SUPABASE_URL and SUPABASE_SERVICE_KEY
+```
 
-Both options only need the configurable API base URL (`VITE_API_URL`) and the
-CORS origins that already exist.
+Environment variables of the same names take precedence over the file. The
+service key can write to the database, so it stays in `bridge/.env`, which is
+gitignored. Never put it in the website.
+
+- **What goes up:** every recorded event (`state_events`) and every online /
+  offline / sensor error interval (`offline_intervals`). The local
+  `data/gym.db` stays the source of truth. Each row has an `uploaded` flag, so
+  rows recorded while the internet or Supabase is down queue up and are
+  retried with backoff (1 s doubling to 60 s). On startup the bridge
+  back-fills anything not yet sent, including history recorded before the
+  upload existed. Uploads are upserts on unique keys, so a retry never creates
+  duplicates.
+- **Live status:** each machine's `nodes` row (last heartbeat, state, motion
+  config, firmware warning, `coordinator_connected`) is updated straight away
+  on a state change and at most every 5 s for heartbeats. Unplugging the
+  coordinator or closing the bridge with Ctrl+C sets `coordinator_connected`
+  to false. If the PC just dies, the heartbeat stops getting newer, and the
+  site greys the machines out after 20 s.
+- **Clocks:** the site compares the heartbeat time, stamped by this PC's
+  clock, with the viewer's clock. Keep automatic time sync on (the default on
+  Windows and most Linux desktops). A PC clock more than about 15 s off makes
+  live machines look offline, or keeps dead ones looking live for longer.
+- The upload runs on its own thread and never slows the coordinator.
+- Without keys, or with `--no-cloud`, the bridge is local only, exactly as
+  before. The startup line and `/api/health` (`cloud`) show the state:
+  `uploading`, `queued` (rows still to send), `retrying` (Supabase
+  unreachable, with the last error) or `off`.
+
+The tables are created by `supabase/schema.sql`. The website's anon key can
+only read them (Row Level Security), and only the service key can write.

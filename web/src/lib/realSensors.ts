@@ -12,6 +12,7 @@ import type { downtimeWindow } from "./maintenance"
 export interface realContext {
   bridgeConnected: boolean
   coordinatorConnected: boolean
+  fromCloud?: boolean // cloud mode, the node comes through Supabase
   config: motionConfig
   fallbackSince: string // shown as since while the bridge has never answered
 }
@@ -46,6 +47,7 @@ export function realMachine(layout: machineLayout, remote: bridgeMachine | null,
       sensorError: remote ? remote.sensorError : false,
       bridgeConnected: ctx.bridgeConnected,
       coordinatorConnected: ctx.coordinatorConnected,
+      ...(ctx.fromCloud ? { fromCloud: true } : {}),
       offlineAfterSeconds: ctx.config.offlineAfterSeconds,
     },
     timing: {

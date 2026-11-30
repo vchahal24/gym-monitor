@@ -1,8 +1,9 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["digi-xbee==1.5.0", "pyserial==3.5", "fastapi>=0.115", "uvicorn>=0.30", "websockets>=13"]
+# dependencies = ["digi-xbee==1.5.0", "pyserial==3.5", "fastapi>=0.115", "uvicorn>=0.30", "websockets>=13", "httpx>=0.27"]
 # ///
-"""GymTracker bridge: the coordinator's live terminal plus a recording HTTP/WebSocket API for the website."""
+"""GymTracker bridge: the coordinator's live terminal plus a recording HTTP/WebSocket API for the website,
+with an optional upload of the recorded history to Supabase for the hosted website (cloud.py)."""
 import argparse
 import asyncio
 from contextlib import asynccontextmanager
@@ -13,6 +14,7 @@ import threading
 import time
 import tomllib
 
+from cloud import NoCloud, make_cloud
 from hardware_link import PAN
 from motion_config import PROFILES, FirmwareCheck, read_motion
 from sources import fake_reader, start_thread, xbee_reader
@@ -49,8 +51,10 @@ def seconds(a, b):
 
 
 class Bridge:
-    def __init__(self, machines, store, motion, wall=time.time, mono=time.monotonic, log=event, check_links=False):
+    def __init__(self, machines, store, motion, wall=time.time, mono=time.monotonic, log=event, check_links=False,
+                 cloud=None):
         self.meta, self.store, self.motion = machines, store, motion
+        self.cloud = cloud or NoCloud("not configured")
         self.wall, self.mono, self.log, self.check_links = wall, mono, log, check_links
         self.tracker = Tracker(machines)
         self.firmware = FirmwareCheck(motion, log)
@@ -125,6 +129,8 @@ class Bridge:
         if u.kind in ("state", "heartbeat"):
             self.store.heartbeat(node.id, node.mac, node.last_heartbeat, node.boot, node.revision, node.reported,
                                  node.dynamic_mg, node.xbee)
+        if u.kind in ("online", "offline", "state", "heartbeat"):
+            self.cloud.node(self.cloud_row(node), urgent=u.kind != "heartbeat")
         if u.kind == "heartbeat" and self.mono() - self.pushed_heartbeat.get(node.id, -1e9) >= HEARTBEAT_PUSH_EVERY:
             self.pushed_heartbeat[node.id] = self.mono()
             self.push({"type": "heartbeat", "machineId": node.id, "dynamicG": node.dynamic_mg / 1000,
@@ -138,6 +144,8 @@ class Bridge:
         elif u.kind == "state" and u.changed:
             if self.firmware.observe(node.id, node.state, self.mono(), node.boot):
                 self.push({"type": "config", "config": self.motion.api()})
+                for row in self.cloud_rows():
+                    self.cloud.node(row, urgent=True)
 
     def query_radio(self, node, remote):
         from digi.xbee.exception import XBeeException
@@ -152,9 +160,28 @@ class Bridge:
             return
         self.coordinator = {"connected": connected, "port": port, "address": address, "channel": channel}
         self.push({"type": "coordinator", **self.coordinator})
+        self.cloud.coordinator(connected, self.cloud_rows())
+
+    def start_cloud(self):
+        # every machine's row goes up at start, so the website gets the motion config and the coordinator flag
+        self.cloud.coordinator(self.coordinator["connected"], self.cloud_rows())
+        self.cloud.start()
 
     def shutdown(self):
         self.store.close_open_intervals()
+        self.cloud.stop(self.cloud_rows())
+
+    # ---------------- CLOUD ----------------
+
+    def cloud_row(self, node):
+        # the nodes table in supabase/schema.sql, coordinator_connected is added by the uploader
+        warning = next((w["message"] for w in self.motion.warnings if w["machineId"] == node.id), None)
+        return {"machine_id": node.id, "last_heartbeat": node.last_heartbeat, "state": node.reported,
+                "dynamic_g": node.dynamic_mg / 1000 if node.boot else None, "profile": self.motion.profile,
+                "firmware_warning": warning, "motion": self.motion.api(), "machine": self.machine(node)}
+
+    def cloud_rows(self):
+        return [self.cloud_row(n) for n in self.tracker.nodes.values() if n.id]
 
     # ---------------- WEBSOCKET ----------------
 
@@ -243,6 +270,7 @@ class Bridge:
             "version": VERSION, "coordinatorConnected": self.coordinator["connected"], "port": self.coordinator["port"],
             "coordinator": self.coordinator, "pan": f"0x{PAN:X}", "uptimeSeconds": round(self.mono() - self.started_mono, 1),
             "startedAt": self.started, "motion": {**self.motion.api(), "missing": self.motion.missing},
+            "cloud": self.cloud.status(),
         }
 
 
@@ -260,6 +288,7 @@ def create_app(bridge, cors, sources=None):
                 await asyncio.sleep(0.5)
                 bridge.sweep()
         task = asyncio.create_task(sweeper())
+        bridge.start_cloud()
         if sources:
             sources(bridge, stop)
         try:
@@ -326,6 +355,14 @@ def create_app(bridge, cors, sources=None):
     return app
 
 
+def cloud_line(cloud):
+    if not cloud.enabled:
+        why = "--no-cloud" if cloud.reason == "--no-cloud" else "no SUPABASE_URL / SUPABASE_SERVICE_KEY in the environment or bridge/.env"
+        return f"off ({why}), recording locally only"
+    queued = cloud.store.pending_count()
+    return f"uploading to {cloud.host}" + (f", {queued} recorded rows to send" if queued else "")
+
+
 def cors_origins(config, extra):
     origins = list(config.get("http", {}).get("cors", ["http://localhost:5173"]))
     for value in [*(extra or []), os.environ.get("GYM_BRIDGE_CORS", "")]:
@@ -348,6 +385,8 @@ def main():
                              "(esp32dev-bench) or legacy (the firmware before the 5 s resting delay)")
     parser.add_argument("--fake-firmware", choices=PROFILES,
                         help="with --fake: the profile the fake nodes run (default: --profile), to try the mismatch warning")
+    parser.add_argument("--no-cloud", action="store_true",
+                        help="don't upload to Supabase even when bridge/.env has the keys (local only)")
     args = parser.parse_args()
 
     import uvicorn
@@ -356,7 +395,9 @@ def main():
     machines = config["machines"]
     motion = read_motion(log=event, profile=args.profile)
     fake_motion = read_motion(log=lambda _: None, profile=args.fake_firmware or args.profile)
-    bridge = Bridge(machines, Store(args.db), motion, check_links=args.check_links)
+    store = Store(args.db)
+    cloud = make_cloud(store, disabled=args.no_cloud, log=event)
+    bridge = Bridge(machines, store, motion, check_links=args.check_links, cloud=cloud)
 
     def sources(bridge, stop):
         def deliver(data, xbee, remote):
@@ -378,6 +419,7 @@ def main():
         print(f"  Fake nodes run the {fake_motion.profile} firmware", flush=True)
     print(f"Website API on http://{args.host}:{args.http_port}  ·  recording to {args.db}"
           + ("  ·  FAKE packets" if args.fake else ""), flush=True)
+    print(f"Cloud upload: {cloud_line(cloud)}", flush=True)
     for node in bridge.tracker.nodes.values():
         event(f"{node.label:<12} WAITING")
     app = create_app(bridge, cors_origins(config, args.cors), sources)

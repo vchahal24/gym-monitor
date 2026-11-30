@@ -123,6 +123,7 @@ export interface sensorDetails {
   sensorError: boolean // the node reports but its accelerometer is failing
   bridgeConnected: boolean
   coordinatorConnected: boolean
+  fromCloud?: boolean // cloud mode: the node comes through Supabase, bridgeConnected then means Supabase answers
   offlineAfterSeconds: number // the bridge calls the node OFFLINE after this long without a packet
 }
 
@@ -243,4 +244,6 @@ export type liveMessage =
 export type connectionStatus = "mock" | "connecting" | "live" | "disconnected"
 
 // hybrid mode only, how the website is connected to the bridge and the bridge to the USB coordinator
-export type bridgeStatus = "connecting" | "live" | "bridge-offline" | "coordinator-unplugged"
+// sensors-offline and cloud-offline only happen in cloud mode: Supabase answers but no node is live,
+// or Supabase cant be reached
+export type bridgeStatus = "connecting" | "live" | "bridge-offline" | "coordinator-unplugged" | "sensors-offline" | "cloud-offline"

@@ -1,5 +1,6 @@
 // HYBRID DATA SOURCE
 // Purpose: the real sensor nodes (LE01, LP01) from the bridge, every other machine from the mock, merged into one DataSource
+// cloud mode is this same class with the real nodes coming from Supabase (src/data/cloud/CloudClient.ts) instead of the bridge
 // pages and hooks dont know the difference, the gym wide figures run the same src/lib functions over both
 
 // config, the shared lib, types and the two halves
@@ -40,7 +41,7 @@ import type {
 import type { bridgeMachine, bridgeMessage, bridgeRecording, bridgeSpan } from "../../types/bridge"
 import type { bridgeInfo, DataSource, demoControls } from "../DataSource"
 import { MockDataSource, type mockOptions } from "../mock/MockDataSource"
-import { BridgeClient, type bridgeClientOptions, type bridgeLoad } from "./BridgeClient"
+import { BridgeClient, historyReachable, type bridgeClientOptions, type bridgeLoad, type realSensorClient } from "./BridgeClient"
 
 const DAY_MS = 86_400_000
 
@@ -68,6 +69,7 @@ export interface hybridOptions {
   realNow?: () => number // the real nodes always run on real time
   mock?: mockOptions
   client?: bridgeClientOptions
+  sensorClient?: realSensorClient // cloud mode passes its Supabase client, otherwise a BridgeClient on apiURL
   firstLoadWaitMs?: number
 }
 
@@ -77,7 +79,7 @@ export class HybridDataSource implements DataSource {
   readonly bridge: bridgeInfo
 
   private mock: MockDataSource
-  private client: BridgeClient
+  private client: realSensorClient
   private now: () => number
   private realNow: () => number
   private nodes = new Map<string, realNode>()
@@ -93,7 +95,7 @@ export class HybridDataSource implements DataSource {
   private unsubs: (() => void)[] = []
   private readonly startedAt: string
 
-  constructor({ apiURL, now = Date.now, realNow = Date.now, mock = {}, client = {}, firstLoadWaitMs = BRIDGE_FIRST_LOAD_WAIT_MS }: hybridOptions) {
+  constructor({ apiURL, now = Date.now, realNow = Date.now, mock = {}, client = {}, sensorClient, firstLoadWaitMs = BRIDGE_FIRST_LOAD_WAIT_MS }: hybridOptions) {
     this.now = now
     this.realNow = realNow
     this.startedAt = new Date(realNow()).toISOString()
@@ -104,7 +106,7 @@ export class HybridDataSource implements DataSource {
     this.mock = new MockDataSource({ now, ...mock, exclude: real.map((l) => l.id) })
     this.unsubs.push(this.mock.subscribe((m) => this.emit(m)))
 
-    this.client = new BridgeClient(apiURL, client)
+    this.client = sensorClient ?? new BridgeClient(apiURL, client)
     this.unsubs.push(
       this.client.subscribe((e) => {
         if (e.kind === "loaded") void this.onLoaded(e.data)
@@ -115,16 +117,16 @@ export class HybridDataSource implements DataSource {
     let loaded: () => void = () => {}
     const history = new Promise<void>((resolve) => (loaded = resolve))
     this.firstHistory = loaded
-    // the first page load waits a moment for the bridge, after that the real machines show as not connected
+    // the first page load waits a moment for the bridge (or Supabase), after that the real machines show as not connected
     this.ready = Promise.race([
-      this.client.firstLoad.then(() => (this.client.getStatus() === "bridge-offline" ? undefined : history)),
+      this.client.firstLoad.then(() => (historyReachable(this.client.getStatus()) ? history : undefined)),
       new Promise<void>((resolve) => setTimeout(resolve, firstLoadWaitMs)),
     ])
     // what the page sees before the bridge answers, so the first real change is sent as a state event
     for (const id of this.nodes.keys()) this.lastSent.set(id, this.machineOf(id)!)
     this.client.start()
     this.refreshTimer = setInterval(() => {
-      if (this.client.getStatus() !== "bridge-offline" && this.client.getStatus() !== "connecting") void this.refreshHistory()
+      if (historyReachable(this.client.getStatus())) void this.refreshHistory()
     }, BRIDGE_REFRESH_MS)
 
     this.demo = this.makeDemo()
@@ -387,7 +389,8 @@ export class HybridDataSource implements DataSource {
   }
 
   private onStatus(status: bridgeStatus) {
-    if (status === "bridge-offline" && this.bridgeDownSince === null) this.bridgeDownSince = this.realNow()
+    if (historyReachable(status)) this.bridgeDownSince = null
+    else if (status !== "connecting" && this.bridgeDownSince === null) this.bridgeDownSince = this.realNow()
     for (const node of this.nodes.values()) this.publish(node)
     this.invalidate()
     this.notifyBridge()
@@ -440,10 +443,10 @@ export class HybridDataSource implements DataSource {
   private machineOf(id: string): Machine | undefined {
     const node = this.nodes.get(id)
     if (!node) return undefined
-    const status = this.client.getStatus()
     const base = realMachine(node.layout, node.remote, {
-      bridgeConnected: status === "live" || status === "coordinator-unplugged",
+      bridgeConnected: historyReachable(this.client.getStatus()),
       coordinatorConnected: this.coordinatorConnected,
+      fromCloud: this.client.source === "cloud",
       config: this.config ?? FALLBACK_MOTION_CONFIG,
       fallbackSince: this.startedAt,
     })
@@ -536,7 +539,7 @@ export class HybridDataSource implements DataSource {
       machineId: node.layout.id,
       spans: node.spans,
       recordingSince: this.recording?.startedAt ?? null,
-      bridgeDownSince: this.client.getStatus() === "live" || this.client.getStatus() === "coordinator-unplugged" ? null : (this.bridgeDownSince ?? from),
+      bridgeDownSince: historyReachable(this.client.getStatus()) ? null : (this.bridgeDownSince ?? from),
       maintenance: node.maintenance,
       from,
       realNow: this.realNow(),

@@ -16,6 +16,26 @@ export interface bridgeLoad {
 
 export type bridgeClientEvent = { kind: "loaded"; data: bridgeLoad } | { kind: "message"; msg: bridgeMessage } | { kind: "status"; status: bridgeStatus }
 
+// where the real nodes come from, the bridge on the coordinator PC (hybrid) or Supabase (cloud, src/data/cloud/CloudClient.ts)
+// HybridDataSource only talks to this, so both modes share all of its logic
+export interface realSensorClient {
+  readonly source: "bridge" | "cloud"
+  // settles after the first load attempt, whether or not it worked
+  readonly firstLoad: Promise<void>
+  start(): void
+  stop(): void
+  getStatus(): bridgeStatus
+  subscribe(listener: (e: bridgeClientEvent) => void): () => void
+  events(machineId: string, from: Date, to: Date): Promise<StateEvent[]>
+  offline(machineId: string, from: Date): Promise<bridgeSpan[]>
+  recording(): Promise<bridgeRecording>
+}
+
+// true while the recorded history can be fetched: the bridge answers, or Supabase does (even with the sensors offline)
+export function historyReachable(status: bridgeStatus): boolean {
+  return status === "live" || status === "coordinator-unplugged" || status === "sensors-offline"
+}
+
 export interface bridgeClientOptions {
   fetchFn?: typeof fetch
   openSocket?: (url: string) => WebSocket
@@ -25,7 +45,8 @@ export interface bridgeClientOptions {
 
 // ---------------- CLIENT ----------------
 
-export class BridgeClient {
+export class BridgeClient implements realSensorClient {
+  readonly source = "bridge" as const
   private status: bridgeStatus = "connecting"
   private listeners = new Set<(e: bridgeClientEvent) => void>()
   private socket: WebSocket | null = null

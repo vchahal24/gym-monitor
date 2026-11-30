@@ -288,3 +288,45 @@ adds optional fields that mock and api mode never set:
 Admin maintenance and overrides on a real node only exist in the browser in
 hybrid mode. A hold pins what the website shows, and the bridge keeps
 recording every packet anyway.
+
+## 5. Cloud history (Supabase, `VITE_DATA_SOURCE=cloud`)
+
+For the hosted website. The bridge copies what it records to a Supabase
+project (`bridge/cloud.py`), and the website reads it with the public anon key.
+Nothing connects to the coordinator PC. The tables are in
+`bridge/supabase/schema.sql`. Row Level Security gives `anon` SELECT only, and
+only the service-role key (in `bridge/.env`) can write.
+
+| Table | Rows | Key (upserts) |
+|---|---|---|
+| `state_events` | every accepted packet the bridge recorded: `machine_id`, `state` (incl. SENSOR_ERROR), `ts`, `dynamic_mg`, `boot_id`, `revision`, `xbee`, `reason` | unique `(machine_id, boot_id, revision)`, nulls not distinct, so a re-upload is skipped |
+| `offline_intervals` | `online`, `offline` and `sensor_error` spells: `machine_id`, `kind`, `start`, `end` (null while open) | unique `(machine_id, kind, start)`, closing a spell updates its `end` |
+| `nodes` | one row per real machine: `last_heartbeat`, `state`, `dynamic_g`, `profile`, `firmware_warning`, `coordinator_connected`, `motion` (the bridge's `/api/config`), `machine` (its `/api/machines` entry), `updated_at` (database clock) | `machine_id` |
+
+The bridge writes a `nodes` row straight away on a state change, online /
+offline, coordinator change or firmware warning, and at most every 5 s for
+heartbeats. It sets `coordinator_connected = false` when the USB coordinator
+is unplugged or the bridge is closed with Ctrl+C. Realtime is on for
+`state_events` and `nodes`.
+
+Website side: cloud mode is `HybridDataSource` with `CloudClient`
+(`src/data/cloud/`) in place of the bridge client, so everything in "Website
+side of hybrid mode" above applies. It loads 29 days of events (paged, plus the
+last one before the window) and intervals, then follows Realtime, and polls
+every 5 s while the channel is down. The bridge's `offline_spans` and
+`recording` are worked out in the browser (`src/lib/cloudHistory.ts`).
+
+- **Live rule:** a real machine is live only while `now − last_heartbeat < 20 s`
+  (`CLOUD_LIVE_HEARTBEAT_MS`) **and** `coordinator_connected` is true. The
+  browser re-checks every 2 s, because a laptop that dies sends nothing.
+  Otherwise the machine is `online: false` with `sensor.fromCloud: true`, and
+  says "Sensor offline, showing recorded history". Its stats and heatmaps stay.
+- **A spell left open by a laptop that died** ends at that node's last
+  heartbeat, so the time after it counts as "not recording", not as idle.
+- **Header (`bridgeStatus`):** `live` (any real node live), `sensors-offline`
+  (Supabase answers but no node is live), `cloud-offline` (Supabase can't be
+  reached: no history, retried with backoff). Both offline states read
+  "Sensors offline".
+- **Clocks:** the heartbeat is stamped by the bridge PC's clock and compared
+  with the viewer's clock. A PC more than about 15 s off makes live machines look
+  offline (or dead ones look live for longer), so keep automatic time sync on.

@@ -16,6 +16,8 @@ create table if not exists nodes (machine_id text primary key, mac text, last_he
     revision integer, state text, dynamic_mg integer, xbee text);
 create table if not exists meta (key text primary key, value text);
 """
+# rows waiting for the cloud upload (cloud.py); a closed interval goes back to 0 so its end is sent too
+UPLOAD_FLAGS = ("events", "intervals")
 
 
 class Store:
@@ -27,6 +29,11 @@ class Store:
         self.lock = threading.Lock()
         with self.lock, self.db:
             self.db.executescript(SCHEMA)
+            for table in UPLOAD_FLAGS:
+                # databases from before the cloud upload start with every row pending, so they get back-filled
+                if "uploaded" not in [r["name"] for r in self.db.execute(f"pragma table_info({table})")]:
+                    self.db.execute(f"alter table {table} add column uploaded integer not null default 0")
+                self.db.execute(f"create index if not exists {table}_pending on {table} (id) where uploaded = 0")
 
     def started(self, now):
         # recording starts with the first run on this database
@@ -38,7 +45,7 @@ class Store:
         # after a crash or Ctrl+C, open intervals end at that node's last heartbeat
         with self.lock, self.db:
             self.db.execute("""update intervals set "end" = coalesce((select last_heartbeat from nodes
-                where nodes.machine_id = intervals.machine_id), start) where "end" is null""")
+                where nodes.machine_id = intervals.machine_id), start), uploaded = 0 where "end" is null""")
 
     def add_event(self, machine_id, state, at, dynamic_mg, boot_id, revision, xbee, reason):
         with self.lock, self.db:
@@ -51,7 +58,7 @@ class Store:
 
     def close_interval(self, machine_id, kind, end):
         with self.lock, self.db:
-            self.db.execute("""update intervals set "end" = ? where machine_id = ? and kind = ? and "end" is null""",
+            self.db.execute("""update intervals set "end" = ?, uploaded = 0 where machine_id = ? and kind = ? and "end" is null""",
                             (end, machine_id, kind))
 
     def heartbeat(self, machine_id, mac, at, boot_id, revision, state, dynamic_mg, xbee):
@@ -101,3 +108,26 @@ class Store:
                 and (? is null or "end" is null or "end" >= ?) and (? is null or start <= ?) order by start""",
                                    (machine_id, kind, start, start, end, end)).fetchall()
         return [(r["start"], r["end"]) for r in rows]
+
+    # ---------------- CLOUD UPLOAD ----------------
+
+    def pending_events(self, limit):
+        with self.lock:
+            return self.db.execute("select * from events where uploaded = 0 order by id limit ?", (limit,)).fetchall()
+
+    def pending_intervals(self, limit):
+        with self.lock:
+            return self.db.execute("select * from intervals where uploaded = 0 order by id limit ?", (limit,)).fetchall()
+
+    def pending_count(self):
+        with self.lock:
+            return sum(self.db.execute(f"select count(*) from {t} where uploaded = 0").fetchone()[0] for t in UPLOAD_FLAGS)
+
+    def mark_events_uploaded(self, ids):
+        with self.lock, self.db:
+            self.db.executemany("update events set uploaded = 1 where id = ?", [(i,) for i in ids])
+
+    def mark_intervals_uploaded(self, sent):
+        # (id, end) pairs as sent: an interval that closed during the upload stays pending
+        with self.lock, self.db:
+            self.db.executemany('''update intervals set uploaded = 1 where id = ? and "end" is ?''', sent)

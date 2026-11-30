@@ -81,9 +81,15 @@ const BRIDGE_TEXT: Record<bridgeStatus, { text: string; dot: string; title: stri
   live: { text: "Live sensors", dot: "bg-available", title: "Bridge connected, the real sensor nodes are live" },
   "bridge-offline": { text: "Bridge offline", dot: "bg-active", title: "Can’t reach the bridge, retrying. The other machines keep running." },
   "coordinator-unplugged": { text: "Coordinator unplugged", dot: "bg-mustard", title: "The bridge is running but the USB XBee coordinator is unplugged" },
+  "sensors-offline": {
+    text: "Sensors offline",
+    dot: "bg-stone-400",
+    title: "No recent heartbeat from the real sensor nodes (the coordinator PC is off or unplugged). Their recorded history is still shown.",
+  },
+  "cloud-offline": { text: "Sensors offline", dot: "bg-active", title: "Can’t reach the database with the real sensors’ data, retrying. The other machines keep running." },
 }
 
-// hybrid mode only, the link to the real sensor nodes (Live / Bridge offline / Coordinator unplugged)
+// hybrid and cloud mode only, the link to the real sensor nodes (Live / Bridge offline / Coordinator unplugged / Sensors offline)
 // plus the firmware profile the bridge was started with, and a nudge when a node doesnt fit it
 function BridgeIndicator() {
   const bridge = useBridge()
