@@ -4,7 +4,7 @@
 import { useMemo } from "react"
 import { Link } from "react-router"
 import { hourLabel } from "../../config/gym-hours"
-import { restingTimeoutSecondsFor } from "../../lib/timing"
+import { countdownStartSeconds } from "../../lib/timing"
 import { formatDate, formatDuration, formatPercent } from "../../lib/format"
 import {
   blocksNeeded,
@@ -180,7 +180,8 @@ function LiveKindRow({ kind, machines, avgWorkout, now }: { kind: plannerKind; m
       .map((u) => {
         const m = machines.find((x) => x.id === u.id)
         const r = m ? estimateRemainingSeconds(m, avgWorkout.get(u.id) ?? 0, now) : null
-        return { id: u.id, r: r === null || !m ? Infinity : r + restingTimeoutSecondsFor(m) }
+        // the workout ends at RESTING, then the countdown to AVAILABLE
+        return { id: u.id, r: r === null || !m ? Infinity : r + countdownStartSeconds(m) }
       })
       .sort((a, b) => a.r - b.r)[0]
     detail = (

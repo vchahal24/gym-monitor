@@ -6,13 +6,22 @@ switching to real hardware only means switching `VITE_DATA_SOURCE` to `api`.
 
 ## 0. State machine (firmware and mock must match)
 
-| From | To | Condition |
-|---|---|---|
-| AVAILABLE | ACTIVE | continuous movement above threshold for ≥ `ACTIVATION_SECONDS` (default 3 s) |
-| ACTIVE | RESTING | movement stops |
-| RESTING | ACTIVE | any movement again; resting timer resets to 0 |
-| RESTING | AVAILABLE | no movement for `RESTING_TIMEOUT_SECONDS` (default 300 s = 5 min) continuously |
-| ACTIVE | AVAILABLE | **never** |
+One set of rules for the real nodes (`hardware/include/motion.h`) and the
+simulated machines (`src/config/state-machine.ts`, run by
+`src/lib/stateMachine.ts`). A **movement** is dynamic acceleration ≥
+`thresholdG` (0.15 g); a **confirmed movement** is 4 consecutive movement
+samples at 50 Hz, which ignores single spikes.
+
+| From | To | Condition | Default |
+|---|---|---|---|
+| AVAILABLE | ACTIVE | movement in the last `activationWindow` adds up to ≥ `activationMove`; gaps inside the window are fine, so a knock or someone brushing past doesn't count | 0.6 s within 1.5 s |
+| ACTIVE | RESTING | no confirmed movement for `restingDelay`; pauses between reps stay ACTIVE | 5 s |
+| RESTING | ACTIVE | any confirmed movement; the timeout starts again from it | |
+| RESTING | AVAILABLE | `restingTimeout` after the **last movement**, so RESTING itself lasts `restingTimeout − restingDelay` | 300 s (bench profile: 20 s) |
+| ACTIVE | AVAILABLE | **never** | |
+
+The RESTING countdown is the same for every machine:
+`restingTimeout − restingDelay − (now − since)`, so it starts at 4:55 (bench: 15 s).
 
 Gym hours: open 6 am–11 pm; heatmaps cover the 7 am–9 pm blocks.
 Admins may override a machine's state ("one-off" or "hold"); a held machine
@@ -21,27 +30,23 @@ ignores sensor events until released. Normal users can never change state.
 MAINTENANCE is **not** a sensor state. It is a flag an admin sets on the backend.
 While it is set, the machine's sensor events are ignored for display and stats.
 
-### Timing: real sensor nodes vs simulated machines
-
-This is the one place both timings are written down.
+### Where the values come from: real nodes vs simulated machines
 
 | | Real nodes (LE01, LP01) | Simulated machines (the other 29) |
 |---|---|---|
-| Source | `hardware/include/motion.h`, read by the bridge at startup and served at `GET /api/config` | `src/config/state-machine.ts` |
-| Movement threshold | `thresholdG` (0.10 g) | n/a (the mock generates movement) |
-| AVAILABLE → ACTIVE | 4 consecutive samples ≥ threshold at 50 Hz (~80 ms) | `ACTIVATION_SECONDS` = 3 s |
-| ACTIVE → RESTING | `restingDelaySeconds` (0.4 s) after the last confirmed movement | movement stops |
-| RESTING → AVAILABLE | `restingTimeoutSeconds` (`restTimeoutMs`, now **3 s**) after the **last confirmed movement**, so the timer includes the resting delay | `RESTING_TIMEOUT_SECONDS` = 300 s of stillness from RESTING |
-| RESTING countdown | `restingTimeoutSeconds − restingDelaySeconds − (now − since)` | `RESTING_TIMEOUT_SECONDS − (now − since)` |
+| Source | `hardware/include/motion.h`, read by the bridge at startup and served at `GET /api/config` for the bridge's `--profile` | `src/config/state-machine.ts` (the gym profile) |
+| Profiles | `gym` (pio env `esp32dev`, 300 s), `bench` (`esp32dev-bench`, 20 s), `legacy` (the firmware before this version: 0.10 g, 4 samples to activate, RESTING after 0.4 s, AVAILABLE after 3 s). Only the timeout differs between gym and bench | gym only |
+| Firmware check | the bridge measures each node (ACTIVE lasts ≥ `restingDelay`, RESTING→AVAILABLE lasts `restingTimeout − restingDelay`) and reports nodes that don't fit the profile in `firmwareWarnings`; the website shows the warning on that machine | n/a |
 | ACTIVE → AVAILABLE | possible (a lost RESTING packet, or the accelerometer recovering from SENSOR_ERROR); accepted for real nodes only | never |
 | Offline | `offlineAfterSeconds` = 16 s without a packet (`OFFLINE_AFTER` in `coordinator.py`), heartbeat every 5 s | 30 s heartbeats in the mock |
 | Clock | real time, always | the demo's sim clock (speed 1×–240×) |
 
-To change the real nodes to 5 minutes: set `restTimeoutMs = 300000` in
-`motion.h`, reflash both nodes and restart the bridge. The website reads the
-new value from `/api/config`, so no web code changes. The "≥ 300 s resting"
-checks (`findViolation`, the long-run mock tests) apply to simulated machines
-only.
+To change the real nodes' timing: edit the constants at the top of `Motion`
+in `motion.h`, run the motion tests (`hardware/README.md`), reflash both nodes
+and restart the bridge with the matching `--profile`. The website reads the
+new values from `/api/config`, so no web code changes. Keep
+`src/config/state-machine.ts` equal to the gym profile. The rule checks
+(`findViolation`, the long-run mock tests) apply to simulated machines only.
 
 ## 1. Node → Coordinator (over XBee, as built)
 
@@ -214,7 +219,7 @@ website runs the mock for the rest and merges the two. Base URL is
 | Method | Path | Returns |
 |---|---|---|
 | GET | `/api/health` | `{ version, coordinatorConnected, port, coordinator: { connected, port, address, channel }, pan, uptimeSeconds, startedAt, motion: config & { missing: string[] } }` |
-| GET | `/api/config` | `{ restingTimeoutSeconds, restingDelaySeconds, thresholdG, offlineAfterSeconds, source: "motion.h" \| "default" }` |
+| GET | `/api/config` | `{ restingTimeoutSeconds, restingDelaySeconds, thresholdG, offlineAfterSeconds, source: "motion.h" \| "default" \| "legacy", profile: "gym" \| "bench" \| "legacy", activationWindowSeconds, activationMoveSeconds, profiles: { [profile]: timing }, firmwareWarnings: { machineId, profile, observedSeconds, matches: profile[], message }[] }`. The first five fields are unchanged from v1 and are for the selected profile; the website treats the rest as optional |
 | GET | `/api/machines` | `bridgeMachine[]` (below) |
 | GET | `/api/machines/:id` | `bridgeMachine`, 404 for an id that isn't a real node |
 | GET | `/api/machines/:id/events?from=&to=&prior=` | recorded `StateEvent[]` in time order. Only machine states, with consecutive repeats (rejoins, reboots) collapsed. `prior=true` also returns the event just before `from` |
@@ -248,6 +253,7 @@ WebSocket messages (the server sends them, the client sends nothing):
 | `online` | `machineId, online, machine` | first packet after WAITING/OFFLINE, or 16 s silence |
 | `heartbeat` | `machineId, dynamicG, lastHeartbeat, revision` | at most 1 per second per machine |
 | `coordinator` | `connected, port, address, channel` | USB coordinator opened or lost |
+| `config` | `config` (as `/api/config`) | a node's timing stopped fitting the profile, or fits a different profile than before (`firmwareWarnings` changed) |
 
 Storage (`bridge/data/gym.db`, SQLite): `events` (every accepted state packet:
 machine id, state incl. SENSOR_ERROR, time, dynamic mg, boot id, revision,
@@ -267,7 +273,8 @@ adds optional fields that mock and api mode never set:
   `online: false`, so the eligibility rules leave it out like OFFLINE. The
   label says why ("Sensor error", "Waiting for sensor", "Bridge not
   connected", "Coordinator unplugged").
-- `Machine.timing` (`restingTimeoutSeconds`, `restingDelaySeconds`, `source`)
+- `Machine.timing` (`restingTimeoutSeconds`, `restingDelaySeconds`, `source`,
+  `profile`, and `firmwareWarning`: the bridge's warning for that node, or null)
   from `/api/config`. A machine with `timing` runs on real time, never on the
   demo's sim clock.
 - `Heatmap.coverage`: share of each block with recorded data. `0` is drawn

@@ -22,10 +22,15 @@ export const BRIDGE_FIRST_LOAD_WAIT_MS = 2500
 export const REAL_HISTORY_DAYS = 29
 
 // only used until /api/config answers, a bridge that never answers leaves the real machines offline anyway
+// the gym profile (pio env esp32dev)
 export const FALLBACK_MOTION_CONFIG: motionConfig = {
-  restingTimeoutSeconds: 3,
-  restingDelaySeconds: 0.4,
-  thresholdG: 0.1,
+  restingTimeoutSeconds: 300,
+  restingDelaySeconds: 5,
+  thresholdG: 0.15,
   offlineAfterSeconds: 16,
   source: "default",
+  profile: "gym",
+  activationWindowSeconds: 1.5,
+  activationMoveSeconds: 0.6,
+  firmwareWarnings: [],
 }

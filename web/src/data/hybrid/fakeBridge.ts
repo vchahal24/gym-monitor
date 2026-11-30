@@ -26,7 +26,18 @@ export interface fakeBridgeOptions {
 export class fakeBridge {
   up = true
   coordinator = true
-  config: motionConfig = { restingTimeoutSeconds: 3, restingDelaySeconds: 0.4, thresholdG: 0.1, offlineAfterSeconds: 16, source: "motion.h" }
+  // the bench profile of motion.h
+  config: motionConfig = {
+    restingTimeoutSeconds: 20,
+    restingDelaySeconds: 5,
+    thresholdG: 0.15,
+    offlineAfterSeconds: 16,
+    source: "motion.h",
+    profile: "bench",
+    activationWindowSeconds: 1.5,
+    activationMoveSeconds: 0.6,
+    firmwareWarnings: [],
+  }
   machines = new Map<string, bridgeMachine>()
   events = new Map<string, StateEvent[]>()
   spans = new Map<string, bridgeSpan[]>()

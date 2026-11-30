@@ -12,3 +12,6 @@ __pycache__/
 .venv/
 .pytest_cache/
 .pio/
+
+hardware/test/test_motion
+hardware/test/test_motion.exe

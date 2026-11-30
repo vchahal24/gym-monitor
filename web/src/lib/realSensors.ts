@@ -52,6 +52,8 @@ export function realMachine(layout: machineLayout, remote: bridgeMachine | null,
       restingTimeoutSeconds: ctx.config.restingTimeoutSeconds,
       restingDelaySeconds: ctx.config.restingDelaySeconds,
       source: ctx.config.source,
+      profile: ctx.config.profile ?? null,
+      firmwareWarning: ctx.config.firmwareWarnings?.find((w) => w.machineId === layout.id)?.message ?? null,
     },
   }
 }

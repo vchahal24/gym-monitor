@@ -126,6 +126,10 @@ export interface sensorDetails {
   offlineAfterSeconds: number // the bridge calls the node OFFLINE after this long without a packet
 }
 
+// the firmware build the nodes run (bridge --profile): gym = pio env esp32dev, bench = esp32dev-bench,
+// legacy = the firmware from before the 5 s resting delay
+export type firmwareProfile = "gym" | "bench" | "legacy"
+
 // a real nodes timing from hardware/include/motion.h (GET /api/config)
 // AVAILABLE comes restingTimeoutSeconds after the last movement and RESTING restingDelaySeconds after it,
 // so a RESTING countdown starts at restingTimeoutSeconds - restingDelaySeconds
@@ -133,13 +137,28 @@ export interface sensorDetails {
 export interface machineTiming {
   restingTimeoutSeconds: number
   restingDelaySeconds: number
-  source: "motion.h" | "default"
+  source: "motion.h" | "default" | "legacy"
+  profile: firmwareProfile | null // null from a bridge that doesnt report it
+  firmwareWarning: string | null // the bridge saw this node behave like another profile, so the countdown may be wrong
 }
 
-// GET /api/config
-export interface motionConfig extends machineTiming {
+// a node whose timing doesnt fit the bridges profile (bridge/motion_config.py FirmwareCheck)
+export interface firmwareWarning {
+  machineId: string
+  profile: firmwareProfile
+  observedSeconds: number
+  matches: firmwareProfile[] // the profiles it does fit, empty when none does
+  message: string
+}
+
+// GET /api/config, the profile fields are optional so an older bridge still works
+export interface motionConfig extends Omit<machineTiming, "profile" | "firmwareWarning"> {
   thresholdG: number
   offlineAfterSeconds: number
+  profile?: firmwareProfile
+  activationWindowSeconds?: number
+  activationMoveSeconds?: number
+  firmwareWarnings?: firmwareWarning[]
 }
 
 // how much real data a real node has (GET /api/recording)

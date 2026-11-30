@@ -4,8 +4,8 @@
 import { describe, expect, it } from "vitest"
 import { GYM_LAYOUT } from "../config/gym-layout"
 import { FALLBACK_MOTION_CONFIG } from "../config/real-sensors"
-import { RESTING_TIMEOUT_SECONDS } from "../config/state-machine"
-import type { MachineStats } from "../types"
+import { RESTING_DELAY_SECONDS, RESTING_TIMEOUT_SECONDS } from "../config/state-machine"
+import type { MachineStats, motionConfig } from "../types"
 import { popularity } from "./admin"
 import { computeHeatmap } from "./heatmap"
 import { kindPickerLabel, machineOrder, slotScore, type plannerKind } from "./planner"
@@ -100,18 +100,38 @@ describe("per machine timing", () => {
     const sim = { timing: undefined }
     expect(isRealSensor(sim)).toBe(false)
     expect(restingTimeoutSecondsFor(sim)).toBe(RESTING_TIMEOUT_SECONDS)
-    expect(countdownStartSeconds(sim)).toBe(RESTING_TIMEOUT_SECONDS)
+    // the same rule as the firmware: the countdown is the timeout minus the resting delay
+    expect(countdownStartSeconds(sim)).toBe(RESTING_TIMEOUT_SECONDS - RESTING_DELAY_SECONDS)
     expect(nowFor(sim, NOW, 0)).toBe(NOW)
   })
 
   it("real nodes use the firmware timing (AVAILABLE from the last movement) and real time", () => {
     expect(isRealSensor(real)).toBe(true)
-    expect(restingTimeoutSecondsFor(real)).toBe(3)
-    expect(countdownStartSeconds(real)).toBeCloseTo(2.6)
+    // the gym profile: AVAILABLE 300 s after the last movement, RESTING 5 s after it, so 295 s to count down
+    expect(restingTimeoutSecondsFor(real)).toBe(300)
+    expect(countdownStartSeconds(real)).toBe(295)
     expect(nowFor(real, NOW, 123).getTime()).toBe(123)
-    const fiveMin = { ...real, timing: { restingTimeoutSeconds: 300, restingDelaySeconds: 0.4, source: "motion.h" as const } }
-    const resting = { ...fiveMin, state: "RESTING" as const, since: new Date(Date.now() - 10_000).toISOString() }
-    expect(restingCountdownSeconds(resting, new Date(0))).toBe(290)
+    const resting = { ...real, state: "RESTING" as const, since: new Date(Date.now() - 10_000).toISOString() }
+    expect(restingCountdownSeconds(resting, new Date(0))).toBe(285)
+    // the bench profile counts down from 15 s
+    const bench = { ...resting, timing: { ...real.timing!, restingTimeoutSeconds: 20, profile: "bench" as const } }
+    expect(restingCountdownSeconds(bench, new Date(0))).toBe(5)
+  })
+
+  it("carries the firmware profile and the bridges warning for that node only", () => {
+    expect(real.timing?.profile).toBe("gym")
+    expect(real.timing?.firmwareWarning).toBeNull()
+    const warning = { machineId: "LE01", profile: "gym" as const, observedSeconds: 2.6, matches: ["legacy" as const], message: "LE01 went AVAILABLE 2.6 s after RESTING" }
+    const ctx = { bridgeConnected: true, coordinatorConnected: true, config: { ...FALLBACK_MOTION_CONFIG, firmwareWarnings: [warning] }, fallbackSince: NOW.toISOString() }
+    expect(realMachine(LE01, null, ctx).timing?.firmwareWarning).toBe(warning.message)
+    expect(realMachine({ ...LE01, id: "LP01" }, null, ctx).timing?.firmwareWarning).toBeNull()
+    // an older bridge without the profile fields
+    const old: motionConfig = { ...FALLBACK_MOTION_CONFIG }
+    delete old.profile
+    delete old.firmwareWarnings
+    const fromOld = realMachine(LE01, null, { ...ctx, config: old })
+    expect(fromOld.timing?.profile).toBeNull()
+    expect(fromOld.timing?.firmwareWarning).toBeNull()
   })
 
   it("a node the bridge never heard from is waiting and offline", () => {

@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from "vitest"
 import { GYM_LAYOUT } from "../../config/gym-layout"
-import { RESTING_TIMEOUT_MS } from "../../config/state-machine"
+import { RESTING_COUNTDOWN_MS, RESTING_TIMEOUT_MS } from "../../config/state-machine"
 import { findViolation } from "../../lib/stateMachine"
 import type { liveMessage, StateEvent } from "../../types"
 import { simClockClass, SPEEDS } from "../clock"
@@ -56,7 +56,7 @@ describe("demo clock at 240×", () => {
       for (let i = 1; i < events.length; i++) {
         if (events[i - 1].state === "RESTING" && events[i].state === "AVAILABLE") {
           timeouts++
-          expect(Date.parse(events[i].timestamp) - Date.parse(events[i - 1].timestamp)).toBeGreaterThanOrEqual(RESTING_TIMEOUT_MS)
+          expect(Date.parse(events[i].timestamp) - Date.parse(events[i - 1].timestamp)).toBeGreaterThanOrEqual(RESTING_COUNTDOWN_MS)
         }
       }
     }

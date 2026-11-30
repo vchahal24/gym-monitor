@@ -144,6 +144,8 @@ describe("offline nodes in the mock", () => {
       ds.tick()
     }
     const before = await ds.getSummary()
+    // nobody new for the hour, so BC01s session is the only one and it ends while offline
+    ds.demo.quiet(60)
     ds.demo.startSession("BC01")
     ds.demo.setOnline("BC01", false)
     const during = await ds.getSummary()

@@ -35,9 +35,9 @@ describe("estimateRemainingSeconds", () => {
 })
 
 describe("restingCountdownSeconds", () => {
-  it("counts down the 5-minute timeout from when movement stopped", () => {
-    expect(restingCountdownSeconds({ state: "RESTING", since: started(0) }, NOW)).toBe(300)
-    expect(restingCountdownSeconds({ state: "RESTING", since: new Date(NOW.getTime() - 78_000).toISOString() }, NOW)).toBe(222)
+  it("counts down to 5 minutes after the last movement, RESTING came 5 s after it", () => {
+    expect(restingCountdownSeconds({ state: "RESTING", since: started(0) }, NOW)).toBe(295)
+    expect(restingCountdownSeconds({ state: "RESTING", since: new Date(NOW.getTime() - 78_000).toISOString() }, NOW)).toBe(217)
     expect(restingCountdownSeconds({ state: "RESTING", since: started(9) }, NOW)).toBe(0)
   })
 

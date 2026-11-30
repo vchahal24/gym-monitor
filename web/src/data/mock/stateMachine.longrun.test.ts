@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from "vitest"
 import { GYM_LAYOUT } from "../../config/gym-layout"
-import { RESTING_TIMEOUT_MS } from "../../config/state-machine"
+import { RESTING_COUNTDOWN_MS, RESTING_TIMEOUT_MS } from "../../config/state-machine"
 import { findViolation } from "../../lib/stateMachine"
 import type { liveMessage, StateEvent } from "../../types"
 import { MockDataSource } from "./MockDataSource"
@@ -49,7 +49,7 @@ describe("mock state machine over a long simulated run", () => {
     for (const events of perMachine.values()) {
       for (let i = 1; i < events.length; i++) {
         if (events[i - 1].state === "RESTING" && events[i].state === "AVAILABLE") {
-          expect(Date.parse(events[i].timestamp) - Date.parse(events[i - 1].timestamp)).toBeGreaterThanOrEqual(RESTING_TIMEOUT_MS)
+          expect(Date.parse(events[i].timestamp) - Date.parse(events[i - 1].timestamp)).toBeGreaterThanOrEqual(RESTING_COUNTDOWN_MS)
           checked++
         }
       }
@@ -70,8 +70,8 @@ describe("mock state machine over a long simulated run", () => {
         if (r1.state !== "RESTING" || a.state !== "ACTIVE" || r2.state !== "RESTING" || av.state !== "AVAILABLE") continue
         const sinceFirstRest = Date.parse(av.timestamp) - Date.parse(r1.timestamp)
         const sinceLastRest = Date.parse(av.timestamp) - Date.parse(r2.timestamp)
-        expect(sinceLastRest).toBeGreaterThanOrEqual(RESTING_TIMEOUT_MS)
-        if (sinceFirstRest > RESTING_TIMEOUT_MS + 1000) resets++
+        expect(sinceLastRest).toBeGreaterThanOrEqual(RESTING_COUNTDOWN_MS)
+        if (sinceFirstRest > RESTING_COUNTDOWN_MS + 1000) resets++
       }
     }
     expect(resets).toBeGreaterThan(50)

@@ -362,6 +362,13 @@ export class HybridDataSource implements DataSource {
       this.notifyBridge()
       return
     }
+    // a node didnt fit the firmware profile (or stopped not fitting), every real machine gets the new timing
+    if (msg.type === "config") {
+      this.config = msg.config
+      for (const node of this.nodes.values()) this.publish(node)
+      this.notifyBridge()
+      return
+    }
     if (msg.type === "heartbeat") {
       const node = this.nodes.get(msg.machineId)
       if (!node?.remote) return

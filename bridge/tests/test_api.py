@@ -15,9 +15,34 @@ def test_health_and_config(client, bridge):
     bridge.set_coordinator(True, "/dev/ttyUSB0", "0013A200FF", 15)
     h = client.get("/api/health").json()
     assert h["coordinatorConnected"] and h["port"] == "/dev/ttyUSB0" and h["pan"] == "0x47594D31"
-    assert h["version"] and "uptimeSeconds" in h and h["motion"]["restingTimeoutSeconds"] == 3.0
-    assert client.get("/api/config").json() == {"restingTimeoutSeconds": 3.0, "restingDelaySeconds": 0.4,
-                                                "thresholdG": 0.1, "offlineAfterSeconds": 16, "source": "motion.h"}
+    assert h["version"] and "uptimeSeconds" in h and h["motion"]["restingTimeoutSeconds"] == 20.0
+    config = client.get("/api/config").json()
+    # the v1 fields keep their names and meaning
+    assert {k: config[k] for k in ("restingTimeoutSeconds", "restingDelaySeconds", "thresholdG", "offlineAfterSeconds",
+                                   "source")} == {"restingTimeoutSeconds": 20.0, "restingDelaySeconds": 5.0,
+                                                  "thresholdG": 0.15, "offlineAfterSeconds": 16, "source": "motion.h"}
+    assert config["profile"] == "bench" and config["activationWindowSeconds"] == 1.5
+    assert config["activationMoveSeconds"] == 0.6 and config["firmwareWarnings"] == []
+    assert config["profiles"]["gym"]["restingTimeoutSeconds"] == 300 and set(config["profiles"]) == {"gym", "bench", "legacy"}
+
+
+def test_old_firmware_shows_a_warning_in_config_and_on_the_websocket(client, bridge, clock):
+    with client.websocket_connect("/ws") as ws:
+        assert ws.receive_json()["type"] == "snapshot"
+        # the firmware before this profile: RESTING 0.4 s after ACTIVE, AVAILABLE 2.6 s later
+        for revision, state, wait in ((1, "AVAILABLE", 1), (2, "ACTIVE", 0.4), (3, "RESTING", 2.6), (4, "AVAILABLE", 0)):
+            bridge.handle(gt1(LE, "0000abcd", revision, state), "0013A200AB")
+            clock.advance(wait)
+        kinds = []
+        while "config" not in kinds:
+            msg = ws.receive_json()
+            kinds.append(msg["type"])
+        warning = msg["config"]["firmwareWarnings"][0]
+        assert warning["machineId"] == "LE01" and warning["matches"] == ["legacy"]
+    # later changes refresh the same warning rather than adding another
+    [latest] = client.get("/api/config").json()["firmwareWarnings"]
+    assert (latest["machineId"], latest["matches"], latest["observedSeconds"]) == ("LE01", ["legacy"], 2.6)
+    assert any("WARNING firmware timing: LE01" in line and "--profile legacy" in line for line in bridge.lines)
 
 
 def test_machines_are_contract_shaped(client, bridge):

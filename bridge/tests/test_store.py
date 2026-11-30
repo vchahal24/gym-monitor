@@ -1,4 +1,4 @@
-from motion_config import MotionConfig
+from motion_config import read_motion
 from server import Bridge, load_config
 from store import Store
 from conftest import LE, Clock, gt1
@@ -7,7 +7,7 @@ from conftest import LE, Clock, gt1
 def test_round_trip_survives_a_restart(tmp_path):
     db = tmp_path / "gym.db"
     clock = Clock()
-    motion = MotionConfig(0.1, 3.0, 0.4, "motion.h")
+    motion = read_motion(log=lambda _: None)
     machines = load_config()["machines"]
     b = Bridge(machines, Store(db), motion, wall=clock.wall, mono=clock.mono, log=lambda _: None)
     b.handle(gt1(LE, "0000000a", 1, "AVAILABLE"), "0013A200AA")

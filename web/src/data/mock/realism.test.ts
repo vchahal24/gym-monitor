@@ -59,7 +59,8 @@ describe('machine page "today" (bug: today was empty)', () => {
     const ds = new MockDataSource({ now: () => at3pm, live: false })
     const events = await ds.getEvents(PROTO, new Date(at3pm - 29 * 86_400_000), new Date(at3pm))
     const last = Date.parse(events[events.length - 1].timestamp)
-    expect(at3pm - last).toBeLessThan(60 * 60_000)
+    // the bug left hours empty, a quiet hour between visits is normal mid-afternoon
+    expect(at3pm - last).toBeLessThan(2 * 60 * 60_000)
 
     const stats = await ds.getMachineStats(PROTO)
     expect(stats.utilisation.today).toBeGreaterThan(0.05)

@@ -22,7 +22,7 @@ shows the same information.
 | `tracker.py` | Node state: coordinator's stale-packet rules, WAITING / state / OFFLINE, heartbeats |
 | `sources.py` | XBee reader thread (reconnects when the adapter is unplugged) and the `--fake` nodes |
 | `store.py` | SQLite storage (`data/gym.db` by default, not committed) |
-| `motion_config.py` | Reads `thresholdG`, `restTimeoutMs` and the 0.4 s resting delay from `motion.h` |
+| `motion_config.py` | Reads the motion constants and both build profiles from `motion.h`, and checks that the nodes behave like the selected profile |
 
 ## Running it
 
@@ -52,7 +52,9 @@ uv run --python 3.11 server.py --port COM7 --check-links
 | `--host` | Bind address, default `127.0.0.1`. Use `0.0.0.0` to reach it from other devices on the LAN |
 | `--db` | SQLite file, default `bridge/data/gym.db` |
 | `--cors` | Extra allowed website origins (comma separated, repeatable). The `GYM_BRIDGE_CORS` env var works too |
-| `--fake` | Generates `GT1` packets for both MACs and sends them through the same parser. The 150 s script includes heartbeats, a reboot of Machine 2 (followed by a stale packet from the old boot, which gets dropped), a sensor error, and 20 s of silence from Machine 1, which goes OFFLINE after 16 s and comes back |
+| `--profile` | Firmware the nodes were flashed with: `gym` (default, PlatformIO env `esp32dev`), `bench` (`esp32dev-bench`) or `legacy` (the firmware from before the 5 s resting delay, until both nodes are reflashed). Sets the timing the website counts down with |
+| `--fake` | Generates `GT1` packets for both MACs and sends them through the same parser, following the same motion rules as the firmware. The 150 s script includes a knock, sets of reps with pauses, heartbeats, a reboot of Machine 2 (followed by a stale packet from the old boot, which gets dropped), a sensor error, and 20 s of silence from Machine 1, which goes OFFLINE after 16 s and comes back. Use `--profile bench` to see machines go AVAILABLE within the script |
+| `--fake-firmware` | With `--fake`: the profile the fake nodes run, when it should differ from `--profile`. `--profile gym --fake-firmware legacy` shows the mismatch warning |
 
 Open http://localhost:8000/api/health to check that it's up.
 
@@ -72,15 +74,26 @@ start the bridge before plugging in the adapter, it waits.
 ## Timing
 
 The two real machines use the firmware's timing, read from `motion.h` at
-startup and served at `/api/config`. If a value can't be read, the bridge
-logs it and uses the default (0.10 g, 0.4 s, 3 s), and `/api/config` reports
-`"source": "default"`. The simulated machines use
+startup and served at `/api/config` with the selected `--profile`. The gym and
+bench profiles differ only in `restTimeoutMs` (5 min or 20 s). If a value
+can't be read, the bridge logs it and uses the gym defaults (0.15 g, ACTIVE
+after 0.6 s of movement in 1.5 s, RESTING after 5 s, AVAILABLE after 300 s),
+and `/api/config` reports `"source": "default"`. The simulated machines use
 `web/src/config/state-machine.ts`. Both are described in
 `web/docs/DATA_CONTRACT.md` §0.
 
-To change to 5 minutes: set `restTimeoutMs = 300000` in
-`hardware/include/motion.h`, reflash both nodes and restart the bridge. The
-website picks the new value up from `/api/config`, so no web change is needed.
+The bridge can't ask a node which firmware it runs, so `--profile` must match
+what was flashed. To catch a mismatch it measures each node: under the
+firmware rules ACTIVE always lasts at least the resting delay, and RESTING
+that ends in AVAILABLE lasts the timeout minus the resting delay (295 s gym,
+15 s bench, 2.6 s legacy). When a node doesn't fit, the bridge prints
+`WARNING firmware timing: ...` with the profile it does fit, and lists it in
+`firmwareWarnings` on `/api/config` (also pushed as a `config` WebSocket
+message). The website then shows the warning on that machine.
+
+To change the timing: edit the constants in `hardware/include/motion.h`, run
+the motion tests, reflash both nodes and restart the bridge. The website picks
+the new values up from `/api/config`, so no web change is needed.
 
 ## Tests
 

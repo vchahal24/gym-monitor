@@ -6,7 +6,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import pytest
 
-from motion_config import MotionConfig
+from motion_config import read_motion
 from server import Bridge, load_config
 from store import Store
 
@@ -38,7 +38,8 @@ def clock():
 
 @pytest.fixture
 def motion():
-    return MotionConfig(thresholdG=0.1, restingTimeoutSeconds=3.0, restingDelaySeconds=0.4, source="motion.h")
+    # the bench profile of hardware/include/motion.h: AVAILABLE 20 s after the last movement
+    return read_motion(log=lambda _: None, profile="bench")
 
 
 @pytest.fixture

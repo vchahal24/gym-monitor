@@ -134,7 +134,8 @@ export function useBridge() {
 function bridgeVersion(bridge: bridgeInfo): string {
   const c = bridge.getConfig()
   const hours = REAL_IDS.map((id) => bridge.getRecording(id).hours).join(",")
-  return `${bridge.getStatus()}|${c?.restingTimeoutSeconds}|${c?.restingDelaySeconds}|${c?.source}|${bridge.getRecordingSince()}|${hours}`
+  const warnings = (c?.firmwareWarnings ?? []).map((w) => w.message).join(";")
+  return `${bridge.getStatus()}|${c?.restingTimeoutSeconds}|${c?.restingDelaySeconds}|${c?.source}|${c?.profile}|${warnings}|${bridge.getRecordingSince()}|${hours}`
 }
 
 const REAL_IDS = GYM_LAYOUT.filter((l) => l.prototype).map((l) => l.id)

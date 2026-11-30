@@ -3,7 +3,7 @@
 
 // config, the shared src/lib logic (same as the backend will use), types and the traffic model
 import { closingTime, nextOpening } from "../../config/gym-hours"
-import { RESTING_TIMEOUT_MS } from "../../config/state-machine"
+import { RESTING_COUNTDOWN_MS, RESTING_DELAY_MS } from "../../config/state-machine"
 import { GYM_LAYOUT, type machineLayout } from "../../config/gym-layout"
 import { computeHeatmap } from "../../lib/heatmap"
 import { computeKindAvailability } from "../../lib/kindAvailability"
@@ -426,7 +426,7 @@ export class MockDataSource implements DataSource {
     this.record(sim, state, at, true, false)
     sim.override = { mode, by, at: new Date(at).toISOString() }
     sim.queue =
-      mode === "hold" ? [] : state === "RESTING" ? [{ state: "AVAILABLE", at: at + RESTING_TIMEOUT_MS }] : planContinuation(state, at, isCardio(sim), this.rng)
+      mode === "hold" ? [] : state === "RESTING" ? [{ state: "AVAILABLE", at: at + RESTING_COUNTDOWN_MS }] : planContinuation(state, at, isCardio(sim), this.rng)
     this.overrideLog.push({ machineId: id, from, to: state, mode, by, at: sim.override.at })
     const machine = this.machineOf(sim)
     this.emit({ type: "override", machine })
@@ -577,14 +577,26 @@ export class MockDataSource implements DataSource {
   // demo quiet scenario, nobody new arrives before this time
   private quietUntil = 0
 
-  // the current person stops, RESTING now (via ACTIVE if needed) and AVAILABLE after the full timeout
+  // the current person stopped moving and leaves, following the firmware rules:
+  // ACTIVE for at least RESTING_DELAY_MS already means RESTING now (their last movement was the delay ago),
+  // a machine that only just went ACTIVE goes RESTING once the delay is up, then AVAILABLE after the countdown
   private leave(id: string) {
     const sim = this.sim(id)
     if (this.frozen(sim) || !sim.online) return
-    let at = Math.max(this.now(), sim.lastAt + 1)
-    if (sim.state === "AVAILABLE") this.record(sim, "ACTIVE", at++, true)
-    if (sim.state === "ACTIVE") this.record(sim, "RESTING", at, true)
-    sim.queue = [{ state: "AVAILABLE", at: sim.lastAt + RESTING_TIMEOUT_MS }]
+    const at = Math.max(this.now(), sim.lastAt + 1)
+    if (sim.state === "AVAILABLE") this.record(sim, "ACTIVE", at, true)
+    if (sim.state === "ACTIVE") {
+      const resting = Math.max(at, sim.lastAt + RESTING_DELAY_MS)
+      if (resting > at) {
+        sim.queue = [
+          { state: "RESTING", at: resting },
+          { state: "AVAILABLE", at: resting + RESTING_COUNTDOWN_MS },
+        ]
+        return
+      }
+      this.record(sim, "RESTING", at, true)
+    }
+    sim.queue = [{ state: "AVAILABLE", at: sim.lastAt + RESTING_COUNTDOWN_MS }]
   }
 
   private release(id: string) {
@@ -619,7 +631,7 @@ export class MockDataSource implements DataSource {
   // plan the rest of the current session, keeping the resting timer from when the rest began
   private continuation(sim: machineSim): plannedEvent[] {
     const now = this.now()
-    if (sim.state === "RESTING") return [{ state: "AVAILABLE", at: Math.max(now, sim.lastAt + RESTING_TIMEOUT_MS) }]
+    if (sim.state === "RESTING") return [{ state: "AVAILABLE", at: Math.max(now, sim.lastAt + RESTING_COUNTDOWN_MS) }]
     return planContinuation(sim.state, now, isCardio(sim), this.rng)
   }
 

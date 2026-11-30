@@ -3,7 +3,7 @@
 
 import { Activity } from "lucide-react"
 import { formatDate, formatDuration, formatRelative } from "../../lib/format"
-import type { Machine, recordingInfo } from "../../types"
+import type { Machine, machineTiming, recordingInfo } from "../../types"
 import { offlineLabel } from "../stateMeta"
 
 // dynamic g from the heartbeats and state packets, XBee address, boot id, last heartbeat, time online,
@@ -59,8 +59,8 @@ export function SensorDetails({
         />
       </dl>
       <p className="text-xs text-stone-600">
-        Firmware timing ({timing.source === "motion.h" ? "from motion.h" : "bridge default, motion.h not read"}): Resting{" "}
-        {seconds(timing.restingDelaySeconds)} and Available {seconds(timing.restingTimeoutSeconds)} after the last movement.
+        Firmware{timing.profile && <> profile <span className="font-semibold text-stone-900">{timing.profile}</span></>} ({sourceText(timing.source)}):
+        Resting {seconds(timing.restingDelaySeconds)} and Available {seconds(timing.restingTimeoutSeconds)} after the last movement.
       </p>
       {recording && (
         <p className="rounded-lg bg-[#E2F4E6] px-3 py-2 text-xs font-semibold text-[#1B7234]">
@@ -70,6 +70,13 @@ export function SensorDetails({
       )}
     </div>
   )
+}
+
+// where the bridge got the timing from
+function sourceText(source: machineTiming["source"]): string {
+  if (source === "motion.h") return "from motion.h"
+  if (source === "legacy") return "the firmware before the 5 s resting delay"
+  return "bridge default, motion.h not read"
 }
 
 // "0.4 s", "3 s", "5 min", the bench timings are under a second

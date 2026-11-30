@@ -46,3 +46,4 @@ export type bridgeMessage =
   | { type: "online"; machineId: string; online: boolean; machine: bridgeMachine }
   | { type: "heartbeat"; machineId: string; dynamicG: number; lastHeartbeat: string; revision: number }
   | ({ type: "coordinator" } & bridgeCoordinator)
+  | { type: "config"; config: motionConfig }

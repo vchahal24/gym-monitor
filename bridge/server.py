@@ -14,7 +14,7 @@ import time
 import tomllib
 
 from hardware_link import PAN
-from motion_config import read_motion
+from motion_config import PROFILES, FirmwareCheck, read_motion
 from sources import fake_reader, start_thread, xbee_reader
 from store import Store
 from tracker import Tracker, iso
@@ -53,6 +53,7 @@ class Bridge:
         self.meta, self.store, self.motion = machines, store, motion
         self.wall, self.mono, self.log, self.check_links = wall, mono, log, check_links
         self.tracker = Tracker(machines)
+        self.firmware = FirmwareCheck(motion, log)
         self.started_mono = mono()
         self.started = iso(wall())
         self.recording_started = store.started(self.started)
@@ -94,6 +95,7 @@ class Bridge:
             self.log(f"{node.label:<12} OFFLINE")
         if node.id is None:
             return
+        self.check_firmware(u)
         if u.kind == "online":
             self.store.close_interval(node.id, "offline", u.at)
             self.store.open_interval(node.id, "online", u.at)
@@ -127,6 +129,15 @@ class Bridge:
             self.pushed_heartbeat[node.id] = self.mono()
             self.push({"type": "heartbeat", "machineId": node.id, "dynamicG": node.dynamic_mg / 1000,
                        "lastHeartbeat": node.last_heartbeat, "revision": node.revision})
+
+    def check_firmware(self, u):
+        # only changes seen live within one boot say how long a state lasted
+        node = u.node
+        if u.kind == "offline" or (u.kind == "state" and (u.rejoined or node.reported == "SENSOR_ERROR")):
+            self.firmware.reset(node.id)
+        elif u.kind == "state" and u.changed:
+            if self.firmware.observe(node.id, node.state, self.mono(), node.boot):
+                self.push({"type": "config", "config": self.motion.api()})
 
     def query_radio(self, node, remote):
         from digi.xbee.exception import XBeeException
@@ -332,13 +343,19 @@ def main():
     parser.add_argument("--db", default=str(DEFAULT_DB), help="SQLite database (default bridge/data/gym.db)")
     parser.add_argument("--cors", action="append", help="extra allowed website origin(s), comma separated")
     parser.add_argument("--fake", action="store_true", help="generate GT1 packets for both nodes instead of using the radio")
+    parser.add_argument("--profile", choices=PROFILES, default="gym",
+                        help="firmware the nodes were flashed with: gym (pio env esp32dev, default), bench "
+                             "(esp32dev-bench) or legacy (the firmware before the 5 s resting delay)")
+    parser.add_argument("--fake-firmware", choices=PROFILES,
+                        help="with --fake: the profile the fake nodes run (default: --profile), to try the mismatch warning")
     args = parser.parse_args()
 
     import uvicorn
 
     config = load_config()
     machines = config["machines"]
-    motion = read_motion(log=event)
+    motion = read_motion(log=event, profile=args.profile)
+    fake_motion = read_motion(log=lambda _: None, profile=args.fake_firmware or args.profile)
     bridge = Bridge(machines, Store(args.db), motion, check_links=args.check_links)
 
     def sources(bridge, stop):
@@ -348,13 +365,17 @@ def main():
         def status(connected, port, address=None, channel=None):
             bridge.loop.call_soon_threadsafe(bridge.set_coordinator, connected, port, address, channel)
         if args.fake:
-            start_thread(fake_reader, deliver, status, motion, stop)
+            start_thread(fake_reader, deliver, status, fake_motion, stop)
         else:
             start_thread(xbee_reader, deliver, status, args.port, args.setup, stop, event, lambda t: print(t, flush=True))
 
     print("GymTracker   |   Live Zigbee activity   |   Ctrl+C to close", flush=True)
-    print(f"Motion from {motion.source}: {motion.thresholdG:.2f} g threshold, RESTING after {motion.restingDelaySeconds:g} s, "
-          f"AVAILABLE {motion.restingTimeoutSeconds:g} s after the last movement", flush=True)
+    print(f"Motion {motion.describe()}", flush=True)
+    others = [p for p in PROFILES if p != args.profile]
+    print(f"  Nodes must run the {args.profile} firmware for correct countdowns (otherwise use --profile "
+          f"{' or '.join(others)}). The bridge warns when a node's timing doesn't fit.", flush=True)
+    if args.fake and fake_motion.profile != motion.profile:
+        print(f"  Fake nodes run the {fake_motion.profile} firmware", flush=True)
     print(f"Website API on http://{args.host}:{args.http_port}  ·  recording to {args.db}"
           + ("  ·  FAKE packets" if args.fake else ""), flush=True)
     for node in bridge.tracker.nodes.values():

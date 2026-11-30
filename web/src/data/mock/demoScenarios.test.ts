@@ -2,7 +2,7 @@
 // Purpose: every demo panel scenario does what it says
 
 import { describe, expect, it } from "vitest"
-import { RESTING_TIMEOUT_MS } from "../../config/state-machine"
+import { RESTING_COUNTDOWN_MS } from "../../config/state-machine"
 import { simClockClass } from "../clock"
 import { MockDataSource } from "./MockDataSource"
 
@@ -27,7 +27,8 @@ describe("demo scenarios (mock)", () => {
     ds.demo.leave("LP01")
     const m = await ds.getMachine("LP01")
     expect(m.state).toBe("RESTING")
-    step(RESTING_TIMEOUT_MS - 1000)
+    // RESTING now, so AVAILABLE after the countdown (the 5 min timeout minus the 5 s before RESTING)
+    step(RESTING_COUNTDOWN_MS - 1000)
     expect((await ds.getMachine("LP01")).state).toBe("RESTING")
     step(2000)
     expect((await ds.getMachine("LP01")).state).toBe("AVAILABLE")

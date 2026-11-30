@@ -3,7 +3,8 @@
 // sessions get made as movement (what the accelerometer would see), sets of continuous movement
 // with rests in between plus the odd bump
 // that movement goes through the real state machine (src/lib/stateMachine.ts) so every event follows
-// the firmware rules, >= 3 s of movement to activate, RESTING -> AVAILABLE only after 5 min still, never ACTIVE -> AVAILABLE
+// the firmware rules: 0.6 s of movement within 1.5 s to activate, RESTING 5 s after the last movement,
+// AVAILABLE 5 min after it, never ACTIVE -> AVAILABLE
 
 import { isOpenAt, nextOpening } from "../../config/gym-hours"
 import { RESTING_TIMEOUT_MS } from "../../config/state-machine"
@@ -188,9 +189,9 @@ export function planMovements(start: number, cardio: boolean, rng: rngType): mov
     t += ms
   }
 
-  // sitting down / adjusting, a short bump under the activation time
+  // sitting down / adjusting, a knock shorter than the activation movement so it doesnt count
   if (rng() < 0.3) {
-    move(uniform(rng, 0.5, 2.5) * MS_PER_SECOND)
+    move(uniform(rng, 0.15, 0.5) * MS_PER_SECOND)
     t += uniform(rng, 8, 40) * MS_PER_SECOND
   }
 
@@ -209,7 +210,14 @@ export function planMovements(start: number, cardio: boolean, rng: rngType): mov
   // weights, 3-5 sets of 30-90 s with 1-3 min rests (≈ 8-20 min workout)
   const sets = randInt(rng, 3, 5)
   for (let i = 0; i < sets; i++) {
-    move(uniform(rng, 30, 90) * MS_PER_SECOND)
+    const setMs = uniform(rng, 30, 90) * MS_PER_SECOND
+    // now and then a short break inside the set (shorter than the resting delay, so it stays ACTIVE)
+    if (rng() < 0.3) {
+      const first = setMs * uniform(rng, 0.3, 0.7)
+      move(first)
+      t += uniform(rng, 1, 4) * MS_PER_SECOND
+      move(setMs - first)
+    } else move(setMs)
     if (i === sets - 1) break
     const rest = restMs(rng, false)
     // adjusting the pin or seat part way through a rest, resets the timer

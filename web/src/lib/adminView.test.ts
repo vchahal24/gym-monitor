@@ -18,13 +18,6 @@ describe("computeAdminView on the mock gym", () => {
     const t0 = performance.now()
     const v = computeAdminView({ stats, events, heatmap, machines, at })
     const ms = performance.now() - t0
-    console.log(`computeAdminView: ${ms.toFixed(0)} ms`)
-    console.log(v.recs.map((r) => `${r.type}: ${r.title} — ${r.detail}`).join("\n"))
-    console.log(
-      v.kinds.map((k) => `${k.kind} x${k.units.length}: ${(k.utilisation * 100).toFixed(0)}% avg, ${(k.weekdayEvening * 100).toFixed(0)}% all busy`).join(", "),
-    )
-    console.log(v.groups.map((g) => `${g.group}: ${(g.weekdayEvening * 100).toFixed(0)}%`).join(", "))
-    console.log(JSON.stringify(v.rests), JSON.stringify(v.trend.map((t) => t.utilisation.toFixed(2))))
 
     expect(v.rows).toHaveLength(34)
     expect(v.rows[0].utilisation).toBeGreaterThan(v.rows.at(-1)!.utilisation)

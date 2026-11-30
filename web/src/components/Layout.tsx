@@ -84,15 +84,20 @@ const BRIDGE_TEXT: Record<bridgeStatus, { text: string; dot: string; title: stri
 }
 
 // hybrid mode only, the link to the real sensor nodes (Live / Bridge offline / Coordinator unplugged)
+// plus the firmware profile the bridge was started with, and a nudge when a node doesnt fit it
 function BridgeIndicator() {
   const bridge = useBridge()
   if (!bridge) return null
   const b = BRIDGE_TEXT[bridge.status]
+  const profile = bridge.config?.profile
+  const warnings = bridge.config?.firmwareWarnings ?? []
+  const text = `${b.text}${profile ? ` · ${profile} profile` : ""}${warnings.length ? " · check firmware" : ""}`
+  const title = [b.title, profile && `Nodes flashed with the ${profile} firmware profile`, ...warnings.map((w) => w.message)].filter(Boolean).join("\n")
   return (
-    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-cream/85" role="status" title={b.title}>
-      <span className={`size-2 rounded-full ${b.dot}`} aria-hidden />
-      <span className="hidden sm:inline">{b.text}</span>
-      <span className="sr-only sm:hidden">{b.text}</span>
+    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-cream/85" role="status" title={title}>
+      <span className={`size-2 rounded-full ${warnings.length ? "bg-mustard" : b.dot}`} aria-hidden />
+      <span className="hidden sm:inline">{text}</span>
+      <span className="sr-only sm:hidden">{text}</span>
     </span>
   )
 }

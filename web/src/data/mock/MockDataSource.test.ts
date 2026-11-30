@@ -3,6 +3,7 @@
 
 import { describe, expect, it } from "vitest"
 import { GYM_LAYOUT } from "../../config/gym-layout"
+import { RESTING_COUNTDOWN_MS } from "../../config/state-machine"
 import { deriveSessions } from "../../lib/sessions"
 import type { liveMessage } from "../../types"
 import { MockDataSource } from "./MockDataSource"
@@ -29,8 +30,8 @@ describe("MockDataSource", () => {
     const avgOccupiedMin = sessions.reduce((s, x) => s + x.occupiedSeconds, 0) / sessions.length / 60
     expect(avgWorkoutMin).toBeGreaterThan(4)
     expect(avgWorkoutMin).toBeLessThan(15)
-    // occupied time includes the final 5-minute timeout
-    expect(avgOccupiedMin - avgWorkoutMin).toBeGreaterThanOrEqual(5)
+    // occupied time includes the final countdown (the 5-minute timeout minus the 5 s before RESTING)
+    expect(avgOccupiedMin - avgWorkoutMin).toBeGreaterThanOrEqual(RESTING_COUNTDOWN_MS / 60_000)
     for (let i = 1; i < events.length; i++) {
       expect(Date.parse(events[i].timestamp)).toBeGreaterThanOrEqual(Date.parse(events[i - 1].timestamp))
       expect(events[i].state).not.toBe(events[i - 1].state)

@@ -11,6 +11,7 @@ import { Heatmap } from "../components/Heatmap"
 import { LiveStatus } from "../components/LiveStatus"
 import { MachineTile } from "../components/MachineTile"
 import { SessionLengthHistogram, SessionsPerDayChart, TodayVsTypicalChart } from "../components/machine/Charts"
+import { FirmwareWarning } from "../components/machine/FirmwareWarning"
 import { SensorDetails } from "../components/machine/SensorDetails"
 import { StateTimeline } from "../components/machine/StateTimeline"
 import { StateBadge } from "../components/StateBadge"
@@ -29,7 +30,7 @@ import { historyExclusions } from "../lib/eligibility"
 import { averageWorkoutSeconds, deriveSessions, median } from "../lib/sessions"
 import { currentSessionSeconds, estimateRemainingSeconds, restingCountdownSeconds } from "../lib/remaining"
 import { BLOCKS, DAY_LABELS, addDays, startOfDay } from "../lib/time"
-import { isRealSensor, nowFor, restingTimeoutSecondsFor } from "../lib/timing"
+import { countdownStartSeconds, isRealSensor, nowFor, restingTimeoutSecondsFor } from "../lib/timing"
 import { inUseIntervals } from "../lib/utilisation"
 import type { DisplayStatus, Machine, MachineStats } from "../types"
 
@@ -261,6 +262,7 @@ function Header({
               {machine.prototype && (
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-forest px-2.5 py-1 text-xs font-bold tracking-wide text-cream">
                   <Radio size={13} aria-hidden /> LIVE SENSOR · prototype node
+                  {machine.timing?.profile && <> · {machine.timing.profile} profile</>}
                 </span>
               )}
               <span
@@ -275,7 +277,10 @@ function Header({
           </div>
         </div>
 
-        <LiveStatus machine={machine} now={now} size="lg" />
+        <div className="space-y-2">
+          <LiveStatus machine={machine} now={now} size="lg" />
+          {machine.timing?.firmwareWarning && <FirmwareWarning text={machine.timing.firmwareWarning} />}
+        </div>
 
         <dl className="grid grid-cols-2 gap-3 text-sm">
           <Fact icon={<Timer size={16} />} label="Current session" value={session === null ? "—" : formatTimer(session)} />
@@ -291,11 +296,11 @@ function Header({
                   ? "Free now"
                   : remaining === null
                     ? "…"
-                    : `~${formatDuration(remaining + restingTimeoutSecondsFor(machine))}`
+                    : `~${formatDuration(remaining + countdownStartSeconds(machine))}`
             }
             detail={
               !frozen && machine.state !== "AVAILABLE" && remaining !== null
-                ? `${remaining === 0 ? "Workout running long" : `~${formatDuration(remaining)} of workout left`}, then the ${formatDuration(restingTimeoutSecondsFor(machine))} timeout${
+                ? `${remaining === 0 ? "Workout running long" : `~${formatDuration(remaining)} of workout left`}, then the ${formatDuration(countdownStartSeconds(machine))} countdown${
                     countdown !== null ? ` (at most ${formatTimer(countdown)} if they've left)` : ""
                   }`
                 : undefined

@@ -7,6 +7,7 @@
 
 namespace {
 constexpr uint32_t sampleMs = 20, heartbeatMs = 5000, retryMs = 900;
+static_assert(sampleMs == Motion::sampleIntervalMs, "motion.h assumes 50 Hz sampling");
 Radio radio(Serial2);
 Motion motion;
 uint8_t sensorAddress = 0, lastFrame = 0;
@@ -57,7 +58,12 @@ void sample(uint32_t now) {
     }
     failedReads = 0;
     auto axis = [&](unsigned i) { return int16_t((uint16_t(bytes[i])<<8)|bytes[i+1]) / 16384.0f; };
-    setState(stateName(motion.update({axis(0),axis(2),axis(4)},now)));
+    const Acceleration a{axis(0),axis(2),axis(4)};
+    setState(stateName(motion.update(a,now)));
+#ifdef GT_MOTION_LOG
+    // ms,ax,ay,az,dynamicG,state for hardware/tools/analyze_motion.py (USB serial only)
+    Serial.printf("%lu,%.4f,%.4f,%.4f,%.4f,%s\n",(unsigned long)now,a.x,a.y,a.z,motion.dynamicG,stateName(motion.state));
+#endif
 }
 
 void connectRadio(void *) {
@@ -86,6 +92,9 @@ void setup() {
     snprintf(machine,sizeof(machine),"%02x%02x%02x%02x%02x%02x",mac[0],mac[1],mac[2],mac[3],mac[4],mac[5]);
     bootId = esp_random();
     Serial.printf("\nGymTracker %s\n",machine);
+    Serial.printf("Motion profile %s: %.2f g, ACTIVE after %lu ms of movement in %lu ms, RESTING after %lu ms, AVAILABLE %lu ms after the last movement\n",
+        motionProfile(),Motion::thresholdG,(unsigned long)Motion::activationMoveMs,(unsigned long)Motion::activationWindowMs,
+        (unsigned long)Motion::restingDelayMs,(unsigned long)Motion::restTimeoutMs);
     Wire.begin(21,22,100000); Wire.setTimeOut(30);
     openSensor();
     if (sensorAddress) sample(millis());

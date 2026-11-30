@@ -73,7 +73,8 @@ describe("HybridDataSource merge", () => {
     for (const m of machines) {
       if (REAL_IDS.includes(m.id)) {
         expect(m.sensor?.xbeeAddress).toMatch(/^0013A200/)
-        expect(m.timing?.restingTimeoutSeconds).toBe(3)
+        expect(m.timing?.restingTimeoutSeconds).toBe(20)
+        expect(m.timing?.profile).toBe("bench")
         expect(m.online).toBe(true)
       } else {
         expect(m.sensor).toBeUndefined()
@@ -241,18 +242,31 @@ describe("HybridDataSource timing", () => {
     advance(1000)
     bridge.state("LE01", "RESTING")
     advance(1000)
-    // AVAILABLE 3 s after the last movement, RESTING came 0.4 s after it, so 2.6 s from RESTING, 1 s gone
+    // bench profile: AVAILABLE 20 s after the last movement, RESTING came 5 s after it, so 15 s from RESTING, 1 s gone
     let le = await ds.getMachine("LE01")
-    expect(restingCountdownSeconds(le, new Date(dataNow()))).toBe(2)
+    expect(restingCountdownSeconds(le, new Date(dataNow()))).toBe(14)
     // the demo at 240× moves the sim clock an hour ahead, the real countdown doesnt care
     speedUp(3_600_000)
-    expect(restingCountdownSeconds(le, new Date(dataNow()))).toBe(2)
-    // the firmware goes to 5 minutes: only /api/config changes
-    bridge.config = { ...bridge.config, restingTimeoutSeconds: 300 }
+    expect(restingCountdownSeconds(le, new Date(dataNow()))).toBe(14)
+    // the nodes get the gym profile: only /api/config changes
+    bridge.config = { ...bridge.config, restingTimeoutSeconds: 300, profile: "gym" }
     bridge.push({ type: "snapshot", machines: [...bridge.machines.values()], config: bridge.config, coordinator: { connected: true, port: "x" }, recording: bridge.recording() })
     le = await ds.getMachine("LE01")
     expect(le.timing?.restingTimeoutSeconds).toBe(300)
-    expect(restingCountdownSeconds(le, new Date(dataNow()))).toBe(299)
+    expect(le.timing?.profile).toBe("gym")
+    expect(restingCountdownSeconds(le, new Date(dataNow()))).toBe(294)
+    ds.dispose()
+  })
+
+  it("a firmware warning from the bridge reaches that real machine", async () => {
+    const { ds, bridge } = setup()
+    await settle()
+    const message = "LE01 went AVAILABLE 2.6 s after RESTING; the bench profile expects 15 s"
+    bridge.config = { ...bridge.config, firmwareWarnings: [{ machineId: "LE01", profile: "bench", observedSeconds: 2.6, matches: ["legacy"], message }] }
+    bridge.push({ type: "config", config: bridge.config })
+    expect((await ds.getMachine("LE01")).timing?.firmwareWarning).toBe(message)
+    expect((await ds.getMachine("LP01")).timing?.firmwareWarning).toBeNull()
+    expect(ds.bridge?.getConfig()?.firmwareWarnings).toHaveLength(1)
     ds.dispose()
   })
 
