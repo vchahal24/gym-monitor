@@ -95,14 +95,6 @@ To change the timing: edit the constants in `hardware/include/motion.h`, run
 the motion tests, reflash both nodes and restart the bridge. The website picks
 the new values up from `/api/config`, so no web change is needed.
 
-## Tests
-
-No hardware needed:
-```sh
-cd bridge
-uv run --python 3.11 --with-requirements requirements-dev.txt -m pytest
-```
-
 ## Hosting the website later (Vercel)
 
 The bridge has to stay on the PC that has the USB coordinator, because Vercel

@@ -41,17 +41,6 @@ Known limits, both covered by the tests:
 
 The radio packets are identical in all three. On boot each node prints its profile and timing on the USB serial monitor, e.g. `Motion profile bench: 0.15 g, ...`. The bridge can't see that line, so start it with the matching `--profile` (see `bridge/README.md`).
 
-### Tests
-
-The motion tests run on the PC without hardware or PlatformIO. From this directory, with any C++11 compiler (g++ on Linux, MinGW g++ on Windows):
-
-```
-g++ -std=c++11 -Wall -Wextra -Iinclude test/test_motion.cpp -o test_motion && ./test_motion
-g++ -std=c++11 -Wall -Wextra -Iinclude -DGT_BENCH test/test_motion.cpp -o test_motion && ./test_motion
-```
-
-On Windows run `test_motion.exe` instead of `./test_motion`. The second line tests the bench timeout.
-
 ### Calibration
 
 1. Flash the node on the machine with the log build: `pio run -e esp32dev-log -t upload --upload-port <ESP32 port>`.

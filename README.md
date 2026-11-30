@@ -71,11 +71,3 @@ firmware warning.
 Real events are recorded to `bridge/data/gym.db`. The real machines' heatmaps
 and stats are built only from that data and say "collecting data" until there
 are 24 h of it (`MIN_RECORDED_HOURS` in `web/src/config/real-sensors.ts`).
-
-## Tests
-
-```
-cd web && npm run build && npm run lint && npm run test
-cd bridge && uv run --python 3.11 --with-requirements requirements-dev.txt -m pytest
-cd hardware && g++ -std=c++11 -Wall -Wextra -Iinclude test/test_motion.cpp -o test_motion && ./test_motion
-```
