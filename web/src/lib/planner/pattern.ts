@@ -100,7 +100,6 @@ export function generatePatternPlans(input: weeklyInput, data: plannerData, now:
   const candidates: candidate[] =
     days === 7 ? weeklyCandidates(pattern, offsets, prepared, minRest) : driftCandidates(pattern, offsets, days, prepared, minRest, now)
   if (days === 7) notes.unshift("Your cycle is exactly 7 days, so it repeats every week: all 7 starting weekdays were tried.")
-  else notes.unshift(`Your cycle is ${days} days, so it drifts across the weeks. Each plan is laid out over the next 4 weeks and scored on the average.`)
 
   if (candidates.length === 0) {
     notes.push("No start day fits your availability. Try ticking more time slots or changing the rest days.")

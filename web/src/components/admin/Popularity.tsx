@@ -38,7 +38,7 @@ export function PopularitySection({ rows, kinds }: { rows: popularityRow[]; kind
   return view === "unit" ? <ByUnit rows={rows} action={toggle} /> : <ByKind kinds={kinds} action={toggle} />
 }
 
-// one row per kind, for example "Treadmills: 4 units, 64% average, all 4 busy during 22% of weekday 5–7 pm"
+// one row per kind, for example "Treadmills: 4 units, 64% average"
 function ByKind({ kinds, action }: { kinds: kindRow[]; action: React.ReactNode }) {
   const sorted = [...kinds].sort((a, b) => b.utilisation - a.utilisation)
   return (
@@ -50,11 +50,6 @@ function ByKind({ kinds, action }: { kinds: kindRow[]; action: React.ReactNode }
               <strong className="text-stone-900">{kindPlural(k.kind)}</strong>
               <span className="text-stone-700">
                 : {k.units.length} unit{k.units.length === 1 ? "" : "s"}, {formatPercent(k.utilisation)} average
-                {k.units.length > 1 && (
-                  <>
-                    , all {k.units.length} busy during {formatPercent(k.weekdayEvening)} of weekday 5–7 pm
-                  </>
-                )}
               </span>
               <span className="block text-xs text-stone-500">
                 {k.units.map((id, i) => (

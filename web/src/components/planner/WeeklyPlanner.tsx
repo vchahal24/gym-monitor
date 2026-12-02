@@ -2,14 +2,13 @@
 // Purpose: the Weekly plan tab of Plan Your Workout, the form and the plans
 
 import { useMemo } from "react"
-import { Link } from "react-router"
 import { AVAILABILITY_PRESETS, DAY_PRESETS, planWeek, type Plan, type plannerData, type plannerKind } from "../../lib/planner"
 import { BLOCKS, DAY_LABELS } from "../../lib/time"
 import { Card } from "../Card"
 import { formPattern, MAX_WORKOUTS, withPattern, type weeklyForm } from "./weeklyForm"
 import { PlanCalendar } from "./PlanCalendar"
 import { RestPatternEditor } from "./RestPatternEditor"
-import { ScoreBadge } from "./bits"
+import { OrderList, ScoreBadge } from "./bits"
 import { dayName, slotTime } from "./format"
 import { KindPicker } from "./KindPicker"
 
@@ -282,32 +281,14 @@ function PlanCard({ plan, index, names }: { plan: Plan; index: number; names: Ma
               <p>
                 Best time: {dayName(w.slot.day)} {slotTime(w.slot)}
               </p>
-              <p>
-                Order:{" "}
-                {w.order.map((k, i) => {
-                  const id = unit.get(k)
-                  const name = names.get(k) ?? k
-                  return (
-                    <span key={k}>
-                      {i > 0 && " → "}
-                      {id ? (
-                        <Link to={`/machine/${id}`} className="text-forest underline decoration-forest/30 underline-offset-2 hover:decoration-forest">
-                          {name}
-                        </Link>
-                      ) : (
-                        name
-                      )}
-                    </span>
-                  )
-                })}
-              </p>
+              <OrderList items={w.order.map((k) => ({ kind: k, name: names.get(k) ?? k, unitId: unit.get(k) ?? null }))} />
             </li>
           )
         })}
       </ol>
       <p className="mt-3 text-xs text-stone-500">
         {plan.cycle
-          ? `Rest pattern: ${plan.cycle.order.map((w, i) => `${plan.workouts.find((x) => x.workoutIndex === w)?.name.replace(/^Day \w: /, "") ?? ""} +${plan.cycle!.restAfter[i]}`).join(" → ")} (${plan.cycle.days}-day cycle${plan.cycle.drift ? ", drifts" : ""}).`
+          ? `Rest pattern: ${plan.cycle.order.map((w, i) => `${plan.workouts.find((x) => x.workoutIndex === w)?.name.replace(/^Day \w: /, "") ?? ""} +${plan.cycle!.restAfter[i]}`).join(" → ")} (${plan.cycle.days}-day cycle).`
           : `At least ${plan.minRest} rest day${plan.minRest === 1 ? "" : "s"} between workouts.`}
         {plan.missed ? ` ${plan.missed} workout day${plan.missed === 1 ? "" : "s"} had no available time slot.` : ""}
       </p>

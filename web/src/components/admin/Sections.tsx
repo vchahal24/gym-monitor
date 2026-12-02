@@ -51,18 +51,18 @@ export function RecommendationsSection({ recs }: { recs: recommendation[] }) {
   )
 }
 
-// how often every unit of a kind was busy at once, weekday 5-7 pm
-export function SaturationSection({ kinds }: { kinds: kindRow[] }) {
+// how often every machine of a kind was taken at once, weekdays 5-7 pm
+export function AllTakenSection({ kinds }: { kinds: kindRow[] }) {
   const multi = kinds.filter((k) => k.units.length >= 2).sort((x, y) => y.weekdayEvening - x.weekdayEvening)
   return (
-    <Card title="Group demand vs supply" headingID="sat-title">
-      <p className="mb-3 text-sm text-stone-700">Saturation: how often every machine in a group was busy at once (weekday 5–7 pm).</p>
+    <Card title="Supply vs Demand" headingID="sat-title">
+      <p className="mb-3 text-sm text-stone-700">All machines taken: how often every machine of this type was in use at the same time (weekdays 5–7 pm).</p>
       {multi.length === 0 ? (
         <p className="text-sm text-stone-700">No machine type has more than one unit.</p>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[360px] text-sm">
-            <caption className="sr-only">All units busy at once, weekday 5–7 pm</caption>
+            <caption className="sr-only">All machines taken, weekdays 5–7 pm</caption>
             <tbody className="divide-y divide-stone-100">
               {multi.map((k) => (
                 <tr key={k.kind}>

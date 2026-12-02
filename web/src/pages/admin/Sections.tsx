@@ -5,7 +5,7 @@ import { ArrowRight } from "lucide-react"
 import { liveCounts, reportingLine } from "../../lib/eligibility"
 import { Link } from "react-router"
 import { PopularitySection } from "../../components/admin/Popularity"
-import { PeakHoursSection, RecommendationsSection, SaturationSection, SensorHealthSection, SessionInsightsSection } from "../../components/admin/Sections"
+import { PeakHoursSection, RecommendationsSection, AllTakenSection, SensorHealthSection, SessionInsightsSection } from "../../components/admin/Sections"
 import { Card } from "../../components/Card"
 import { formatBlock, formatDay, formatPercent } from "../../lib/format"
 import { useAdmin } from "./context"
@@ -85,7 +85,7 @@ export function InvestmentsPage() {
   return (
     <>
       <RecommendationsSection recs={view.recs} />
-      <SaturationSection kinds={view.kinds} />
+      <AllTakenSection kinds={view.kinds} />
     </>
   )
 }

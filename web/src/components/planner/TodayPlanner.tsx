@@ -24,7 +24,7 @@ import {
 import { estimateRemainingSeconds } from "../../lib/remaining"
 import type { Machine, MachineKind } from "../../types"
 import { Card } from "../Card"
-import { ScoreBadge } from "./bits"
+import { OrderList, ScoreBadge } from "./bits"
 import { dayName, slotTime } from "./format"
 import { KindPicker, KindTile } from "./KindPicker"
 
@@ -267,24 +267,9 @@ function SlotCard({
               return <KindInSlot key={id} kind={k} p={p.pFree} />
             })}
           </ul>
-          <p className="mt-2 text-xs text-stone-700">
-            <span className="font-semibold">Order:</span>{" "}
-            {order.map((id, i) => {
-              const unit = suggestions.get(id)?.unitId
-              return (
-                <span key={id}>
-                  {i > 0 && " → "}
-                  {byID.get(id)?.name}
-                  {unit && (
-                    <>
-                      {" "}
-                      (<UnitLink id={unit} />)
-                    </>
-                  )}
-                </span>
-              )
-            })}
-          </p>
+          <div className="mt-2 text-sm text-stone-700">
+            <OrderList items={order.map((id) => ({ kind: id, name: byID.get(id)?.name ?? id, unitId: suggestions.get(id)?.unitId ?? null }))} />
+          </div>
         </div>
         <ScoreBadge score={displayScore(slot.score)} />
       </div>
