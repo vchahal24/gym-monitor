@@ -69,14 +69,6 @@ export interface OverrideLogEntry {
   at: string
 }
 
-// GET /api/admin/zones
-export interface zoneLoad {
-  zoneId: string
-  lastCleaned: string // ISO
-  sessionsSince: number
-  occupiedMinutesSince: number
-}
-
 // a past or current maintenance period (still going if end is null)
 export type maintenanceRecord = Maintenance & { end: string | null }
 
@@ -95,7 +87,7 @@ export interface StateEvent {
 export interface Machine {
   id: string
   name: string // "Seated Leg Press"
-  zoneId: string // "legs", the floor zone, used for the cleaning load
+  zoneId: string // "legs", the floor zone
   group: MachineGroup
   kind: MachineKind
   state: MachineState // last sensor state

@@ -15,7 +15,7 @@ import type { MachineGroup, MachineKind } from "../types"
 //   4. back band (top): the strength zones, left to right Legs · Free weights · Chest, Shoulders & Triceps · Back & Biceps
 //      free weights are between Legs and Chest/Shoulders because both use them (squats/lunges, presses/raises),
 //      with the water fountain in the walkway just below
-//   5. machines of the same kind stand next to each other (the 4 treadmills in one row, the 2 chest presses
+//   5. machines of the same kind stand next to each other (the 2 treadmills in one row, the 2 chest presses
 //      side by side, both lat pulldowns together)
 //   6. inside each strength zone machines go in the order a workout does, row by row, compound first then isolation
 //        Legs: Smith → Hack squat → Leg press / Leg extension → Lying & seated curl / Hip abductor & adductor → Calf raise
@@ -25,7 +25,7 @@ import type { MachineGroup, MachineKind } from "../types"
 //   7. a clear walkway (about 1.7 m) runs between the strength and front bands, with ~85 cm aisles between zones
 //      tiles never overlap and labels stay under one machine pitch wide
 //
-// machine IDs = kind code + 2 digit unit number (TM01-TM04 are the 4 treadmills)
+// machine IDs = kind code + 2 digit unit number (TM01-TM02 are the 2 treadmills)
 // codes are unique per kind (LP leg press vs LPD lat pulldown, LC lying curl vs SLC seated curl, HAB abductor vs HAD adductor)
 // LE01 and LP01 are the two prototype nodes
 export interface machineLayout {
@@ -34,7 +34,7 @@ export interface machineLayout {
   label: string // short label drawn under the tile on the map
   group: MachineGroup
   kind: MachineKind
-  zoneId?: string // floor zone the machine is in (for the cleaning load), defaults to its group
+  zoneId?: string // floor zone the machine is in, defaults to its group
   x: number
   y: number
   prototype?: boolean // a real ESP32 + XBee sensor node (shows a "live sensor" badge)
@@ -48,7 +48,7 @@ export interface rect {
 }
 
 export interface floorZone extends rect {
-  id: string // zone id, used for the cleaning load (Machine.zoneId), same as the group for machine zones
+  id: string // zone id, matches Machine.zoneId, same as the group for machine zones
   group: MachineGroup
   label: string
 }
@@ -105,7 +105,7 @@ const LEGS_X = [84, 188, 292]
 const CST_X = [690, 794, 898]
 const BB_X = [1052, 1156]
 const ROW = [102, 220, 338, 456]
-// cardio, two rows of 4 in the front band with the treadmills nearest the windows
+// cardio, four machines in back and two treadmills nearest the windows
 const CARDIO_X = [604, 779, 954, 1129]
 const CARDIO_BACK_Y = 680
 const CARDIO_FRONT_Y = 790
@@ -180,8 +180,6 @@ export const GYM_LAYOUT: machineLayout[] = [
     { id: "EL01", name: "Elliptical", label: "Elliptical", kind: "elliptical", x: CARDIO_X[3], y: CARDIO_BACK_Y },
     { id: "TM01", name: "Treadmill 1", label: "Treadmill 1", kind: "treadmill", x: CARDIO_X[0], y: CARDIO_FRONT_Y },
     { id: "TM02", name: "Treadmill 2", label: "Treadmill 2", kind: "treadmill", x: CARDIO_X[1], y: CARDIO_FRONT_Y },
-    { id: "TM03", name: "Treadmill 3", label: "Treadmill 3", kind: "treadmill", x: CARDIO_X[2], y: CARDIO_FRONT_Y },
-    { id: "TM04", name: "Treadmill 4", label: "Treadmill 4", kind: "treadmill", x: CARDIO_X[3], y: CARDIO_FRONT_Y },
   ]),
 ]
 
@@ -215,8 +213,6 @@ const ROUND3_IDS: Record<string, string> = {
   BI02: "BC01",
   CA01: "TM01",
   CA02: "TM02",
-  CA03: "TM03",
-  CA04: "TM04",
   CA05: "RW01",
   CA06: "RW02",
   CA07: "BK01",
@@ -250,8 +246,6 @@ const ROUND2_IDS: Record<string, string> = {
   M23: "BI02",
   M24: "CA01",
   M25: "CA02",
-  M26: "CA03",
-  M27: "CA04",
   M28: "CA05",
   M29: "CA06",
   M30: "CA07",
@@ -265,7 +259,7 @@ export const LEGACY_IDS: Record<string, string> = {
   ...Object.fromEntries(Object.entries(ROUND2_IDS).map(([old, mid]) => [old, ROUND3_IDS[mid]])),
 }
 
-// which zone a machine is in (for the cleaning load)
+// which zone a machine is in
 export function zoneOf(m: Pick<machineLayout, "zoneId" | "group">): string {
   return m.zoneId ?? m.group
 }

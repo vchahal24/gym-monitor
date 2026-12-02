@@ -33,10 +33,7 @@ import type {
   overrideMode,
   StateEvent,
   Summary,
-  zoneLoad,
 } from "../../types"
-import { zoneLoads } from "../../lib/cleaning"
-import { zoneOf } from "../../config/gym-layout"
 import { AuthError, notFoundError, type DataSource, type demoControls } from "../DataSource"
 import {
   CARDIO_KINDS,
@@ -87,7 +84,6 @@ interface maintenanceSeed {
 
 const MAINTENANCE_SEED: maintenanceSeed[] = [
   // out of service right now
-  { id: "TM03", fromDay: -4, fromHour: 10.25, toDay: null, reason: "Belt slipping under load; motor service booked", expectedBackDay: 2 },
   // the only pec deck, so the planner shows "Pec deck: out of service"
   { id: "PD01", fromDay: -6, fromHour: 8.5, toDay: null, reason: "Frayed cable on the arm pulley; replacement on order", expectedBackDay: 3 },
   // in the past, fixed since
@@ -96,16 +92,12 @@ const MAINTENANCE_SEED: maintenanceSeed[] = [
   { id: "LP01", fromDay: -18, fromHour: 9, toDay: -17, toHour: 16, reason: "Seat adjustment pin sticking" },
   { id: "LPD01", fromDay: -23, fromHour: 7, toDay: -22, toHour: 12, reason: "Cable replaced after wear check" },
   { id: "TM01", fromDay: -11, fromHour: 6.5, toDay: -11, toHour: 13, reason: "Belt lubrication and calibration" },
-  { id: "TM03", fromDay: -20, fromHour: 15, toDay: -19, toHour: 11, reason: "Emergency stop key replaced" },
   { id: "SM01", fromDay: -26, fromHour: 8, toDay: -25, toHour: 18, reason: "Bar catch hooks re-aligned" },
   { id: "BK01", fromDay: -9, fromHour: 12, toDay: -9, toHour: 15, reason: "Pedal crank tightened" },
 ]
 
 // one node has gone quiet (battery) so sensor health has something to show
 const OFFLINE_SEED: { id: string; minutesAgo: number } = { id: "RW02", minutesAgo: 25 }
-
-// hours before the page loaded that each zone was last cleaned (so the cleaning page has something to show)
-const CLEANED_HOURS_AGO: Record<string, number> = { legs: 10, "chest-shoulders-triceps": 4, "back-biceps": 7, cardio: 2.5 }
 
 // demo login (mock mode only, shown on the login page)
 export const MOCK_ADMIN = { username: "admin", password: "gym4200" } as const
@@ -139,7 +131,6 @@ export class MockDataSource implements DataSource {
     this.rng = mulberry32(seed)
     this.now = now
     this.liveStart = now()
-    for (const [zone, h] of Object.entries(CLEANED_HOURS_AGO)) this.cleaned.set(zone, this.liveStart - h * 3_600_000)
     const today = startOfDay(new Date(this.liveStart))
     const historyStart = addDays(today, -HISTORY_DAYS).getTime()
 
@@ -329,11 +320,6 @@ export class MockDataSource implements DataSource {
     return this.checkToken(token)
   }
 
-  // when each zone was last cleaned (epoch ms)
-  cleanedAt(): ReadonlyMap<string, number> {
-    return this.cleaned
-  }
-
   // ---------------- ADMIN ----------------
 
   // demo login for mock mode only, this is NOT real security because the login ships in the frontend bundle
@@ -373,21 +359,8 @@ export class MockDataSource implements DataSource {
     return [...this.overrideLog].reverse()
   }
 
-  async getZones(token: string): Promise<zoneLoad[]> {
-    this.checkToken(token)
-    return this.zones()
-  }
-
-  async markZoneCleaned(zoneId: string, token: string): Promise<zoneLoad> {
-    this.checkToken(token)
-    if (!this.cleaned.has(zoneId)) throw new notFoundError(`Zone ${zoneId}`)
-    this.cleaned.set(zoneId, this.now())
-    return this.zones().find((z) => z.zoneId === zoneId)!
-  }
-
   private tokens = new Map<string, string>()
   private overrideLog: OverrideLogEntry[] = []
-  private cleaned = new Map<string, number>()
 
   // returns the admins username
   // tokens from this page load are valid, and a well formed "mock-" token is accepted too so a
@@ -399,18 +372,6 @@ export class MockDataSource implements DataSource {
     if (known) return known
     if (/^mock-[0-9a-z]{8,}$/.test(token)) return MOCK_ADMIN.username
     throw new AuthError("Session expired")
-  }
-
-  private zones(): zoneLoad[] {
-    const now = this.now()
-    const from = Math.min(...this.cleaned.values())
-    const sims = [...this.sims.values()]
-    return zoneLoads(
-      sims.flatMap((s) => eventsBetween(s, from, now, true)),
-      sims.map((s) => ({ id: s.layout.id, zoneId: zoneOf(s.layout) })),
-      this.cleaned,
-      now,
-    )
   }
 
   // ---------------- OVERRIDES ----------------

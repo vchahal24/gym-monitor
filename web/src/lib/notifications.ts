@@ -1,14 +1,13 @@
 // ADMIN NOTIFICATIONS
-// Purpose: builds the list behind the admin bell, cleaning, service, offline nodes and long holds
-// every notification id is stable per incident (for example the zone AND when it was last cleaned)
+// Purpose: builds the list behind the admin bell: service, offline nodes and long holds
+// every notification id is stable per incident
 // so dismissing one only hides that incident, the next one still shows up
 
-// thresholds, types + the cleaning alert rule
+// thresholds and types
 import { HOLD_ALERT_HOURS, SERVICE_EVERY_SESSIONS } from "../config/notifications"
-import type { Machine, maintenanceRecord, StateEvent, zoneLoad } from "../types"
-import { zoneAlert } from "./cleaning"
+import type { Machine, maintenanceRecord, StateEvent } from "../types"
 
-export type notificationKind = "cleaning" | "service" | "offline" | "hold"
+export type notificationKind = "service" | "offline" | "hold"
 
 export interface adminNotification {
   id: string
@@ -22,8 +21,6 @@ export interface adminNotification {
 
 export interface notificationInput {
   now: number
-  zones?: readonly zoneLoad[]
-  zoneNames?: ReadonlyMap<string, string>
   machines: readonly Machine[]
   // last 4 weeks of events + maintenance history, for the service counts
   events?: readonly StateEvent[]
@@ -72,22 +69,6 @@ function fmtHours(h: number) {
 export function buildNotifications(input: notificationInput): adminNotification[] {
   const { now, machines } = input
   const out: adminNotification[] = []
-
-  for (const z of input.zones ?? []) {
-    const a = zoneAlert(z)
-    if (!a.over) continue
-    const name = input.zoneNames?.get(z.zoneId) ?? z.zoneId
-    const what = a.reason === "sessions" ? `${z.sessionsSince} sessions` : `${Math.round(z.occupiedMinutesSince / 60)} machine-hours in use`
-    out.push({
-      id: `cleaning:${z.zoneId}:${z.lastCleaned}`,
-      kind: "cleaning",
-      severity: "warning",
-      title: `${name} zone: ${what} since last clean, schedule a wipe-down`,
-      detail: `Last cleaned ${fmtHours(hoursAgo(now, z.lastCleaned))} ago.`,
-      href: "/admin/cleaning",
-      at: z.lastCleaned,
-    })
-  }
 
   if (input.events && input.maintenance) {
     const counts = sessionsSinceService(input.events, input.maintenance)

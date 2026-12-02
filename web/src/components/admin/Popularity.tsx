@@ -63,7 +63,7 @@ function ByKind({ kinds, action }: { kinds: kindRow[]; action: React.ReactNode }
                 {k.units.map((id, i) => (
                   <span key={id}>
                     {i > 0 && ", "}
-                    <Link to={`/machine/${id}`} className="hover:underline">
+                    <Link to={`/admin/machine/${id}`} className="hover:underline">
                       {id}
                     </Link>
                   </span>
@@ -131,7 +131,7 @@ function ByUnit({ rows, action }: { rows: popularityRow[]; action: React.ReactNo
                 <tr key={r.id} className={top.has(r.id) ? "bg-[#E2F4E6]/60" : low.has(r.id) ? "bg-[#FCF3D2]/60" : undefined}>
                   <td className="px-2 py-1.5 tabular-nums text-stone-500">{r.collecting ? "—" : byUtil.indexOf(r) + 1}</td>
                   <td className="px-2 py-1.5">
-                    <Link to={`/machine/${r.id}`} className="font-semibold text-stone-900 hover:underline">
+                    <Link to={`/admin/machine/${r.id}`} className="font-semibold text-stone-900 hover:underline">
                       {r.id} {r.name}
                     </Link>
                     <span className="block text-xs text-stone-500">

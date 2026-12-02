@@ -14,7 +14,6 @@ import type {
   overrideMode,
   StateEvent,
   Summary,
-  zoneLoad,
 } from "../types"
 import { AuthError, notFoundError, type DataSource } from "./DataSource"
 
@@ -101,15 +100,6 @@ export class ApiDataSource implements DataSource {
 
   getOverrides(token: string) {
     return this.send<OverrideLogEntry[]>("GET", "/api/admin/overrides", undefined, token)
-  }
-
-  getZones(token: string) {
-    return this.send<zoneLoad[]>("GET", "/api/admin/zones", undefined, token)
-  }
-
-  markZoneCleaned(zoneId: string, token: string) {
-    // ASSUMPTION: the contract doesnt say what this returns, we assume the updated zone load
-    return this.send<zoneLoad>("POST", `/api/admin/zones/${encodeURIComponent(zoneId)}/cleaned`, undefined, token)
   }
 
   subscribe(listener: (msg: liveMessage) => void): () => void {

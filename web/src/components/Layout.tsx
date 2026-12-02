@@ -68,7 +68,6 @@ export function Layout() {
         </Suspense>
       </main>
       <footer className="print:hidden border-t border-black/5 px-4 py-4 text-center text-xs text-stone-500">
-        ENGG*4200 Wireless Sensor Networks · Group 1 · University of Guelph
         <DemoButton />
       </footer>
       <DemoPanel />

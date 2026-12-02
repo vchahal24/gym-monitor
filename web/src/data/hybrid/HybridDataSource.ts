@@ -4,9 +4,8 @@
 // pages and hooks dont know the difference, the gym wide figures run the same src/lib functions over both
 
 // config, the shared lib, types and the two halves
-import { GYM_LAYOUT, zoneOf, type machineLayout } from "../../config/gym-layout"
+import { GYM_LAYOUT, type machineLayout } from "../../config/gym-layout"
 import { BRIDGE_FIRST_LOAD_WAIT_MS, BRIDGE_REFRESH_MS, FALLBACK_MOTION_CONFIG, MIN_RECORDED_HOURS, REAL_HISTORY_DAYS } from "../../config/real-sensors"
-import { zoneLoads } from "../../lib/cleaning"
 import { countsForLiveStats } from "../../lib/eligibility"
 import { computeHeatmap } from "../../lib/heatmap"
 import { computeKindAvailability } from "../../lib/kindAvailability"
@@ -36,7 +35,6 @@ import type {
   recordingInfo,
   StateEvent,
   Summary,
-  zoneLoad,
 } from "../../types"
 import type { bridgeMachine, bridgeMessage, bridgeRecording, bridgeSpan } from "../../types/bridge"
 import type { bridgeInfo, DataSource, demoControls } from "../DataSource"
@@ -312,29 +310,6 @@ export class HybridDataSource implements DataSource {
   async getOverrides(token: string): Promise<OverrideLogEntry[]> {
     const sims = await this.mock.getOverrides(token)
     return [...sims, ...this.realLog].sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
-  }
-
-  async getZones(token: string): Promise<zoneLoad[]> {
-    this.mock.adminName(token)
-    return this.zones()
-  }
-
-  async markZoneCleaned(zoneId: string, token: string): Promise<zoneLoad> {
-    await this.mock.markZoneCleaned(zoneId, token)
-    return this.zones().find((z) => z.zoneId === zoneId)!
-  }
-
-  // cleaning load over the simulated and the real machines together
-  private zones(): zoneLoad[] {
-    const now = this.now()
-    const cleaned = this.mock.cleanedAt()
-    const { events } = this.merged(Math.min(...cleaned.values()), now)
-    return zoneLoads(
-      events,
-      GYM_LAYOUT.map((l) => ({ id: l.id, zoneId: zoneOf(l) })),
-      cleaned,
-      now,
-    )
   }
 
   // ---------------- BRIDGE ----------------

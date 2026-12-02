@@ -20,7 +20,6 @@ import type {
   overrideMode,
   StateEvent,
   Summary,
-  zoneLoad,
 } from "../types"
 
 export interface DataSource {
@@ -57,11 +56,6 @@ export interface DataSource {
   releaseOverride(id: string, token: string): Promise<Machine>
   // GET /api/admin/overrides (auth), the audit log newest first
   getOverrides(token: string): Promise<OverrideLogEntry[]>
-  // GET /api/admin/zones (auth), load since each zone was last cleaned
-  getZones(token: string): Promise<zoneLoad[]>
-  // POST /api/admin/zones/:zoneId/cleaned (auth)
-  markZoneCleaned(zoneId: string, token: string): Promise<zoneLoad>
-
   // WS /ws, returns a function to unsubscribe
   subscribe(listener: (msg: liveMessage) => void): () => void
 
