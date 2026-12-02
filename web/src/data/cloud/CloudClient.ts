@@ -3,6 +3,8 @@
 //   1. loads LE01 / LP01's recorded events, intervals and node rows, and retries with backoff when Supabase cant be reached
 //   2. follows new events and node updates over Realtime, and polls while the channel is down
 //   3. re-checks every heartbeats age every few seconds, so a laptop that just dies still greys its machines out
+//      the age is how long since this browser saw the heartbeat change (its own performance.now()), so a device or
+//      laptop with a wrong clock still sees the nodes live; only the first load uses the databases clock (updated_at)
 // it speaks the same events as BridgeClient, so HybridDataSource builds stats and heatmaps exactly like hybrid mode
 
 // config, lib and types
@@ -27,6 +29,7 @@ const DAY_MS = 86_400_000
 
 export interface cloudClientOptions {
   realNow?: () => number
+  monoNow?: () => number // a monotonic clock for heartbeat ages, performance.now() by default
   retryFirstMs?: number
   retryMaxMs?: number
   liveHeartbeatMs?: number
@@ -44,6 +47,7 @@ export class CloudClient implements realSensorClient {
   private listeners = new Set<(e: bridgeClientEvent) => void>()
   private nodes = new Map<string, cloudNodeRow>()
   private live = new Map<string, boolean>()
+  private heardAt = new Map<string, number>() // monoNow() when this browser last knew each heartbeat to be fresh
   private eventRows = new Map<string, cloudEventRow[]>() // per machine, oldest first
   private intervals: cloudIntervalRow[] = []
   private config: motionConfig | null = null
@@ -61,6 +65,7 @@ export class CloudClient implements realSensorClient {
   private readonly db: cloudDB
   private readonly machineIDs: readonly string[]
   private readonly realNow: () => number
+  private readonly monoNow: () => number
   private readonly retryFirstMs: number
   private readonly retryMaxMs: number
   private readonly liveHeartbeatMs: number
@@ -71,6 +76,7 @@ export class CloudClient implements realSensorClient {
     this.db = db
     this.machineIDs = machineIDs
     this.realNow = opts.realNow ?? Date.now
+    this.monoNow = opts.monoNow ?? (() => performance.now())
     this.retryFirstMs = opts.retryFirstMs ?? BRIDGE_RETRY_FIRST_MS
     this.retryMaxMs = opts.retryMaxMs ?? BRIDGE_RETRY_MAX_MS
     this.liveHeartbeatMs = opts.liveHeartbeatMs ?? CLOUD_LIVE_HEARTBEAT_MS
@@ -253,9 +259,10 @@ export class CloudClient implements realSensorClient {
   // which nodes are live right now, tells HybridDataSource about any that changed, and sets the overall status
   private check(announce = true) {
     if (this.stopped || !this.loaded) return
-    const now = this.realNow()
+    const now = this.monoNow()
     for (const id of this.machineIDs) {
-      const live = this.reachable && isNodeLive(this.nodes.get(id), now, this.liveHeartbeatMs)
+      const heard = this.heardAt.get(id)
+      const live = this.reachable && isNodeLive(this.nodes.get(id), heard === undefined ? null : now - heard, this.liveHeartbeatMs)
       if ((this.live.get(id) ?? false) === live && this.live.has(id)) continue
       this.live.set(id, live)
       const machine = this.machineOf(id)
@@ -273,6 +280,7 @@ export class CloudClient implements realSensorClient {
     if (!this.machineIDs.includes(row.machine_id)) return
     const before = this.nodes.get(row.machine_id)
     this.nodes.set(row.machine_id, row)
+    this.noteHeartbeat(before, row)
     // the newest motion config any node row carries (they all carry the same bridge config)
     if (row.motion) {
       const changed = JSON.stringify(row.motion) !== JSON.stringify(this.config)
@@ -281,6 +289,21 @@ export class CloudClient implements realSensorClient {
     }
     const machine = this.machineOf(row.machine_id)
     if (this.loaded && machine && JSON.stringify(before) !== JSON.stringify(row)) this.emit({ kind: "message", msg: { type: "machine", machine } })
+  }
+
+  // when the heartbeat was last fresh: a heartbeat that changed since the last row (Realtime or a poll) is fresh now
+  // the first row has nothing to compare with, so its age comes from updated_at (set by the databases clock on every
+  // write) against the servers time from the Date header, so the page doesnt start grey while it waits for a heartbeat
+  private noteHeartbeat(before: cloudNodeRow | undefined, row: cloudNodeRow) {
+    if (!row.last_heartbeat) return
+    const now = this.monoNow()
+    if (before) {
+      if (row.last_heartbeat !== before.last_heartbeat) this.heardAt.set(row.machine_id, now)
+      return
+    }
+    const serverNow = this.realNow() + (this.db.serverOffsetMs?.() ?? 0)
+    const age = serverNow - Date.parse(row.updated_at)
+    if (age < this.liveHeartbeatMs) this.heardAt.set(row.machine_id, now - Math.max(0, age))
   }
 
   // a new state_events row, a real state change goes to HybridDataSource straight away

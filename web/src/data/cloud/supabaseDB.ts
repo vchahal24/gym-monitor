@@ -29,6 +29,8 @@ export interface cloudDB {
   // spells still open or ending at or after from
   intervals(machineIDs: readonly string[], from: string): Promise<cloudIntervalRow[]>
   listen(machineIDs: readonly string[], listener: cloudListener): () => void
+  // server clock minus this devices clock, from the Date header of the last response (null until one is seen)
+  serverOffsetMs?(): number | null
 }
 
 // throws the PostgREST error so the client retries
@@ -39,10 +41,22 @@ function rowsOf<T>(res: { data: T[] | null; error: { message: string } | null })
 
 export function supabaseDB(url: string, anonKey: string): cloudDB {
   let client: Promise<SupabaseClient> | null = null
+  let offset: number | null = null
+  // every response's Date header gives the server's time, so a device with a wrong clock can still judge ages
+  // (whole seconds, so +500 ms for the middle of that second)
+  const timedFetch: typeof fetch = async (input, init) => {
+    const res = await fetch(input, init)
+    const server = Date.parse(res.headers.get("date") ?? "")
+    if (!Number.isNaN(server)) offset = server + 500 - Date.now()
+    return res
+  }
   // one client, made on first use
   function db(): Promise<SupabaseClient> {
     client ??= import("@supabase/supabase-js").then((m) =>
-      m.createClient(url, anonKey, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }),
+      m.createClient(url, anonKey, {
+        auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+        global: { fetch: timedFetch },
+      }),
     )
     return client
   }
@@ -125,6 +139,10 @@ export function supabaseDB(url: string, anonKey: string): cloudDB {
         stopped = true
         unsub()
       }
+    },
+
+    serverOffsetMs() {
+      return offset
     },
   }
 }

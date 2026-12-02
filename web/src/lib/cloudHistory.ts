@@ -12,12 +12,13 @@ import type { StateEvent } from "../types"
 
 const MACHINE_STATES = ["AVAILABLE", "ACTIVE", "RESTING"]
 
-// a real node is live when its last heartbeat is recent and the bridge says the coordinator is plugged in
+// a real node is live when its heartbeat was fresh recently and the bridge says the coordinator is plugged in
+// heardAgoMs is how long ago this browser last knew the heartbeat to be fresh (null = never), measured on its own
+// monotonic clock, so neither the laptops clock nor the viewers clock matters
 // no message arrives when the laptop just dies, so the caller keeps asking this every few seconds
-export function isNodeLive(row: cloudNodeRow | undefined, now: number, liveHeartbeatMs: number): boolean {
-  if (!row?.last_heartbeat || !row.coordinator_connected) return false
-  const age = now - Date.parse(row.last_heartbeat)
-  return age < liveHeartbeatMs
+export function isNodeLive(row: cloudNodeRow | undefined, heardAgoMs: number | null, liveHeartbeatMs: number): boolean {
+  if (!row?.last_heartbeat || !row.coordinator_connected || heardAgoMs === null) return false
+  return heardAgoMs < liveHeartbeatMs
 }
 
 // state_events rows (sorted by ts then id) as contract StateEvents, a state repeated by a rejoin or reboot is dropped
