@@ -3,16 +3,13 @@
 
 // config + types
 import { KIND_LABELS } from "../config/gym-layout"
-import { MACHINE_GROUPS, type Heatmap, type Machine, type MachineStats, type StateEvent } from "../types"
+import type { Heatmap, Machine, MachineStats, StateEvent } from "../types"
 import {
-  avgWorkoutByGroup,
   buildOccupancyGrid,
   kindSummary,
   popularity,
   recommendations,
   restInsights,
-  saturationByBlock,
-  saturationOver,
   sessionsPerDayTotal,
   weeklyTrend,
   type machineInfo,
@@ -41,17 +38,6 @@ export function computeAdminView(data: adminInput) {
   const downtime = data.stats.flatMap((s) => historyExclusions(s.machineId, s.maintenanceHistory, s.offlineHistory ?? [], at))
   const from = addDays(startOfWeek(new Date(at)), -21).getTime()
   const grid = buildOccupancyGrid(data.events, ids, downtime, from, at)
-  const maintNow = new Set(data.machines.filter((m) => m.maintenance).map((m) => m.id))
-
-  const groups = MACHINE_GROUPS.map((g) => {
-    const gids = info.filter((m) => m.group === g).map((m) => m.id)
-    return {
-      group: g,
-      values: saturationByBlock(grid, gids),
-      weekdayEvening: saturationOver(grid, gids, (d, b) => d < 5 && b === 5),
-      operational: gids.filter((id) => !maintNow.has(id)).length,
-    }
-  })
   const kinds = kindSummary(info, rows, grid)
   const incidents = new Map(data.stats.map((s) => [s.machineId, s.maintenanceHistory.length]))
   const recs = recommendations(info, rows, grid, (k) => KIND_LABELS[k], incidents)
@@ -59,11 +45,9 @@ export function computeAdminView(data: adminInput) {
   const sessions = deriveSessions(data.events).filter((s) => Date.parse(s.start) >= at - 28 * 86_400_000)
   return {
     rows,
-    groups,
     kinds,
     recs,
     trend: weeklyTrend(grid, new Date(at), 4),
-    byGroup: avgWorkoutByGroup(sessions, info),
     perDay: sessionsPerDayTotal(data.stats),
     rests: restInsights(data.events, sessions),
     heatmap: data.heatmap,

@@ -1,8 +1,7 @@
 // WEEKLY PLANNER
-// Purpose: builds 3 alternative weekly plans from the picked kinds, availability and rest days
+// Purpose: builds the quietest and the consistent weekly plan from the picked kinds, availability and rest days
 
-import type { MachineGroup, MachineKind } from "../../types"
-import { BLOCKS, DAY_LABELS } from "../time"
+import type { MachineKind } from "../../types"
 import { suggestUnits } from "./kinds"
 import { blocksNeeded, displayScore, estimateDurationSeconds, machineOrder, resolveKinds, slotScore } from "./score"
 import type { plannerData, plannerKind, slotScoreType, substitution, unitSuggestion } from "./types"
@@ -35,7 +34,7 @@ export interface calendarDay {
   slot: slotScoreType | null
 }
 
-export type strategyType = "quietest" | "consistent" | "spread"
+export type strategyType = "quietest" | "consistent"
 
 export interface plannedWorkout {
   workoutIndex: number
@@ -46,7 +45,6 @@ export interface plannedWorkout {
   units: unitSuggestion[] // suggested unit per kind for this slot (quietest, then nearest)
   durationSeconds: number
   order: MachineKind[] // kinds, most contested first
-  explanation: string // for example "Your leg machines are free 91% of the time on Mon 7–9 am"
 }
 
 export interface Plan {
@@ -76,22 +74,13 @@ export interface weeklyResult {
 }
 
 const STRATEGY_TEXT: Record<strategyType, { title: string; summary: string }> = {
-  quietest: { title: "Quietest overall", summary: "Picks the times your machines are most likely to be free." },
-  consistent: { title: "Consistent routine", summary: "The same time slot on every workout day, so it’s easy to stick to." },
-  spread: { title: "Best spread", summary: "Spaces workouts as evenly as possible across the week while staying quiet." },
+  quietest: { title: "Quietest time", summary: "The times your machines are most likely to be free." },
+  consistent: { title: "Consistent time", summary: "The same time slot on every workout day." },
 }
 
 export const PATTERN_TEXT: Record<strategyType, { title: string; summary: string }> = {
-  quietest: { title: "Quietest start day", summary: "Starts your cycle on the day that puts every workout at its quietest time." },
-  consistent: { title: "Consistent routine", summary: "Your cycle at one fixed time slot, so it’s easy to stick to." },
-  spread: { title: "Another start day", summary: "A different starting weekday that still keeps your machines free." },
-}
-
-const GROUP_WORD: Record<MachineGroup, string> = {
-  legs: "leg",
-  "chest-shoulders-triceps": "chest, shoulders & triceps",
-  "back-biceps": "back & biceps",
-  cardio: "cardio",
+  quietest: { title: "Quietest time", summary: "Starts your cycle on the day that puts every workout at its quietest time." },
+  consistent: { title: "Consistent time", summary: "Your cycle at one fixed time slot." },
 }
 
 // rest days between the workout days once sorted, wrapping Sunday -> Monday
@@ -121,29 +110,6 @@ export function slotDifference(a: readonly slotLike[], b: readonly slotLike[]): 
   return a.filter((s) => !set.has(slotKey(s))).length
 }
 
-// the line under each workout, for example "Your leg machines are free 91% of the time on Mon 7–9 am"
-function explain(machines: readonly plannerKind[], slot: slotScoreType): string {
-  const groups = new Set(machines.map((m) => m.group))
-  const who = groups.size === 1 ? `Your ${GROUP_WORD[[...groups][0]]} machines are` : "Your machines are"
-  const last = BLOCKS[slot.block + slot.blocks - 1]
-  const first = BLOCKS[slot.block]
-  const time = slot.blocks === 1 ? first.label.replace("-", "–") : `${hourLabel(first.startHour)}–${hourLabel(last.endHour)}`
-  return `${who} free ${Math.round(slot.mean * 100)}% of the time on ${dayName(slot.day)} ${time}`
-}
-
-// 17 -> "5 pm"
-function hourLabel(h: number): string {
-  if (h === 12) return "12 pm"
-  if (h > 12) return `${h - 12} pm`
-  return `${h} am`
-}
-
-// "MON" -> "Mon"
-function dayName(d: number): string {
-  const l = DAY_LABELS[d]
-  return l.charAt(0) + l.slice(1).toLowerCase()
-}
-
 export interface preparedType {
   kinds: plannerKind[]
   substitutions: substitution[]
@@ -162,7 +128,6 @@ export interface candidate {
   total: number
   sameTime: boolean
   minRest: number
-  evenness: number
   distinctBlocks: number
   missed: number // workout days with no available slot (drifting patterns only)
   startDay?: number
@@ -197,7 +162,7 @@ export function prepareWorkouts(input: weeklyInput, data: plannerData): { workou
   return { workouts, prepared, notes }
 }
 
-// builds 3 alternative weekly plans from different strategies
+// builds the quietest and the consistent weekly plan from different strategies
 // each one differs from the earlier ones in at least 2 workout slots where it can
 // how the search works:
 //   1. the best block per (workout, day) gets worked out once
@@ -232,8 +197,6 @@ export function generatePlans(input: weeklyInput, data: plannerData): weeklyResu
       const gaps = restGaps(days)
       const minRest = gaps.length ? Math.min(...gaps) : 7
       if (minRest < effectiveMinRest) return
-      const ideal = n > 1 ? 7 / n - 1 : 1
-      const evenness = n > 1 ? Math.min(1, minRest / Math.max(ideal, 0.0001)) - variance(gaps) * 0.05 : 1
       const free = days.map((d, i) => prepared[i].best[d]!)
       candidates.push({
         slots: free,
@@ -242,7 +205,6 @@ export function generatePlans(input: weeklyInput, data: plannerData): weeklyResu
         total: sum(free.map((s) => s.score)),
         sameTime: free.every((s) => s.block === free[0].block),
         minRest,
-        evenness,
         distinctBlocks: new Set(free.map((s) => s.block)).size,
         missed: 0,
       })
@@ -258,7 +220,6 @@ export function generatePlans(input: weeklyInput, data: plannerData): weeklyResu
           total: sum(slots.map((s) => s.score)),
           sameTime: true,
           minRest,
-          evenness,
           distinctBlocks: 1,
           missed: 0,
         })
@@ -284,7 +245,6 @@ export function generatePlans(input: weeklyInput, data: plannerData): weeklyResu
   const picked = pickCandidates(candidates, input.sameTime, n, notes, STRATEGY_TEXT, {
     quietest: (c) => c.total,
     consistent: (c) => -10 * c.distinctBlocks + c.total,
-    spread: (c) => c.total / n + 0.25 * c.evenness,
   })
   const plans = picked.map(({ strategy, c }) => buildPlan(strategy, c, workouts, prepared, STRATEGY_TEXT))
   return { plans, effectiveMinRest, notes }
@@ -308,7 +268,7 @@ export function pickCandidates(
     notes.push('No single time slot works on enough days for "same time each day", so that option was ignored.')
   }
   const base = pool.length ? pool : candidates
-  const order: strategyType[] = ["quietest", "consistent", "spread"]
+  const order: strategyType[] = ["quietest", "consistent"]
   const picked: { strategy: strategyType; c: candidate }[] = []
   const need = Math.min(2, n)
 
@@ -352,7 +312,6 @@ export function buildPlan(
       units: suggestUnits(prepared[w].kinds, slot),
       durationSeconds: prepared[w].durationSeconds,
       order: machineOrder(slot),
-      explanation: explain(prepared[w].kinds, slot),
     }
   })
   if (!c.calendar) planned.sort((a, b) => a.slot.day - b.slot.day)
@@ -381,11 +340,4 @@ export function substitutionText(s: substitution, kinds: readonly plannerKind[])
 // adds up a list
 function sum(xs: number[]): number {
   return xs.reduce((a, b) => a + b, 0)
-}
-
-// population variance, 0 for an empty list
-function variance(xs: number[]): number {
-  if (xs.length === 0) return 0
-  const m = sum(xs) / xs.length
-  return sum(xs.map((x) => (x - m) ** 2)) / xs.length
 }

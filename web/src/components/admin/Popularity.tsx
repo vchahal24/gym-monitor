@@ -1,7 +1,7 @@
 // POPULARITY
 // Purpose: the admin popularity table and chart, by unit or by kind
 
-import { ArrowDown, ArrowUp, Download } from "lucide-react"
+import { ArrowDown, ArrowUp } from "lucide-react"
 import { useState } from "react"
 import { Link } from "react-router"
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
@@ -10,7 +10,7 @@ import type { kindRow, popularityRow } from "../../lib/admin"
 import { formatDuration, formatPercent } from "../../lib/format"
 import { Card } from "../Card"
 
-type sortKey = "utilisation" | "sessions" | "avgWorkoutSeconds" | "downtimeHours" | "name"
+type sortKey = "utilisation" | "sessions" | "avgWorkoutSeconds" | "name"
 
 const HIGHLIGHT = 3
 const BAR = "#1E7A4C"
@@ -18,24 +18,21 @@ const BAR_TOP = "#0B4A2E"
 const BAR_LOW = "#C27A12"
 
 // machine popularity, by unit or by kind
-export function PopularitySection({ rows, kinds, onExport }: { rows: popularityRow[]; kinds: kindRow[]; onExport: () => void }) {
+export function PopularitySection({ rows, kinds }: { rows: popularityRow[]; kinds: kindRow[] }) {
   const [view, setView] = useState<"unit" | "kind">("unit")
   const toggle = (
-    <div className="flex items-center gap-2">
-      <div role="group" aria-label="Show popularity" className="inline-flex rounded-full bg-white/15 p-0.5 text-xs font-semibold">
-        {(["unit", "kind"] as const).map((v) => (
-          <button
-            key={v}
-            type="button"
-            aria-pressed={view === v}
-            onClick={() => setView(v)}
-            className={`rounded-full px-2.5 py-1 ${view === v ? "bg-cream text-forest" : "text-cream hover:bg-white/10"}`}
-          >
-            {v === "unit" ? "By machine" : "By kind"}
-          </button>
-        ))}
-      </div>
-      <ExportButton onClick={onExport} label="CSV" />
+    <div role="group" aria-label="Show popularity" className="inline-flex rounded-full bg-white/15 p-0.5 text-xs font-semibold">
+      {(["unit", "kind"] as const).map((v) => (
+        <button
+          key={v}
+          type="button"
+          aria-pressed={view === v}
+          onClick={() => setView(v)}
+          className={`rounded-full px-2.5 py-1 ${view === v ? "bg-cream text-forest" : "text-cream hover:bg-white/10"}`}
+        >
+          {v === "unit" ? "By machine" : "By kind"}
+        </button>
+      ))}
     </div>
   )
   return view === "unit" ? <ByUnit rows={rows} action={toggle} /> : <ByKind kinds={kinds} action={toggle} />
@@ -123,7 +120,6 @@ function ByUnit({ rows, action }: { rows: popularityRow[]; action: React.ReactNo
                 {header("utilisation", "Utilisation")}
                 {header("sessions", "Sessions")}
                 {header("avgWorkoutSeconds", "Avg session")}
-                {header("downtimeHours", "Downtime")}
               </tr>
             </thead>
             <tbody className="divide-y divide-stone-100">
@@ -144,7 +140,6 @@ function ByUnit({ rows, action }: { rows: popularityRow[]; action: React.ReactNo
                   <td className="px-2 py-1.5 text-right font-semibold tabular-nums">{formatPercent(r.utilisation)}</td>
                   <td className="px-2 py-1.5 text-right tabular-nums">{r.sessions}</td>
                   <td className="px-2 py-1.5 text-right tabular-nums">{formatDuration(r.avgWorkoutSeconds)}</td>
-                  <td className="px-2 py-1.5 text-right tabular-nums">{r.downtimeHours >= 0.5 ? `${Math.round(r.downtimeHours)} h` : "—"}</td>
                 </tr>
               ))}
             </tbody>
@@ -194,18 +189,5 @@ function ByUnit({ rows, action }: { rows: popularityRow[]; action: React.ReactNo
         </div>
       </div>
     </Card>
-  )
-}
-
-// the CSV download button
-export function ExportButton({ onClick, label }: { onClick: () => void; label: string }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="inline-flex items-center gap-1.5 rounded-md bg-cream/15 px-2.5 py-1 text-sm font-semibold text-cream hover:bg-cream/25 focus-visible:outline-2 focus-visible:outline-mustard"
-    >
-      <Download size={15} aria-hidden /> {label}
-    </button>
   )
 }

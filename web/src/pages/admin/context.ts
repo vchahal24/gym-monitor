@@ -14,8 +14,6 @@ export interface adminContext {
   machines: Machine[]
   health: Machine[] | undefined
   isMock: boolean
-  exportPopularity: () => void
-  exportRecommendations: () => void
 }
 
 export function useAdmin(): adminContext {

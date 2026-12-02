@@ -1,14 +1,13 @@
 // LIVE STATUS
 // Purpose: the big live status block for a machine, how long, countdown or maintenance details
 
-import { Lock } from "lucide-react"
 import { formatDate, formatDuration } from "../lib/format"
 import { displayStatus } from "../lib/machine"
 import { nowFor } from "../lib/timing"
 import type { Machine } from "../types"
 import { RestingCountdown } from "./RestingCountdown"
 import { StateIcon } from "./StateIcon"
-import { MAINTENANCE_HATCH, STATE_META, offlineLabel } from "./stateMeta"
+import { MAINTENANCE_HATCH, OFFLINE_BANNER, STATE_META } from "./stateMeta"
 
 // big live status, the label, how long, the RESTING countdown or maintenance details
 // a machine in maintenance is frozen so it shows no timer or countdown
@@ -20,7 +19,7 @@ export function LiveStatus({ machine, now, size = "md", compact = false }: { mac
   const big = size === "lg"
   // real nodes run on real time, not the demos sim clock
   const t = nowFor(machine, now)
-  const off = offlineLabel(machine)
+  const off = OFFLINE_BANNER
 
   return (
     <div
@@ -55,11 +54,6 @@ export function LiveStatus({ machine, now, size = "md", compact = false }: { mac
               {offline ? off.detail : compact ? (status === "RESTING" ? "Still occupied · Between sets" : status === "ACTIVE" ? "Someone is using this machine" : "Ready to use") : `for ${formatDuration((t.getTime() - Date.parse(machine.since)) / 1000)} · ${STATE_META[status].description}`}
             </p>
             {!offline && <RestingCountdown machine={machine} now={now} clearLabel={compact} className={`block font-semibold text-stone-900 ${big ? "text-lg" : "text-sm"}`} />}
-            {machine.override?.mode === "hold" && (
-              <p className={`mt-1 inline-flex items-center gap-1 rounded-full bg-forest px-2 py-0.5 font-semibold text-cream ${big ? "text-sm" : "text-xs"}`}>
-                <Lock size={big ? 14 : 12} aria-hidden /> Held by staff: this status is set manually for now
-              </p>
-            )}
           </>
         )}
       </div>

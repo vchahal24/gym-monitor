@@ -20,12 +20,11 @@ import {
   type datedSlot,
   type plannerData,
   type plannerKind,
-  type unitSuggestion,
 } from "../../lib/planner"
 import { estimateRemainingSeconds } from "../../lib/remaining"
 import type { Machine, MachineKind } from "../../types"
 import { Card } from "../Card"
-import { GymBusy, ScoreBadge } from "./bits"
+import { ScoreBadge } from "./bits"
 import { dayName, slotTime } from "./format"
 import { KindPicker, KindTile } from "./KindPicker"
 
@@ -85,28 +84,22 @@ export function TodayPlanner({
                   <LiveKindRow key={k.id} kind={k} machines={machines} avgWorkout={avgWorkout} now={now} />
                 ))}
               </ul>
-              <p className="mt-2 text-xs text-stone-500">
-                Estimated workout: about {formatDuration(plan.duration)} ({plan.resolved.length} machines + changeovers). Units in maintenance or without sensor
-                data are never suggested.
-              </p>
             </Card>
 
             <Card title={plan.nothingLeft ? "Best times tomorrow" : "Best times left today"} headingID="today-best">
               {plan.nothingLeft ? (
                 <>
-                  <p className="mb-3 rounded-lg bg-stone-100 px-3 py-2 text-sm text-stone-800">
-                    No time blocks left today: the last one ends at 9 pm. Here are the best times tomorrow and on the days after.
-                  </p>
+                  <p className="mb-3 text-sm text-stone-700">No time left today.</p>
                   <ol className="space-y-3">
                     {plan.tomorrow.map((s, i) => (
-                      <SlotCard key={s.start} slot={s} rank={i + 1} kinds={plan.resolved} duration={plan.duration} showDate />
+                      <SlotCard key={s.start} slot={s} rank={i + 1} kinds={plan.resolved} showDate />
                     ))}
                   </ol>
                 </>
               ) : (
                 <ol className="space-y-3">
                   {plan.today.slice(0, 4).map((s, i) => (
-                    <SlotCard key={s.start} slot={s} rank={i + 1} kinds={plan.resolved} duration={plan.duration} />
+                    <SlotCard key={s.start} slot={s} rank={i + 1} kinds={plan.resolved} />
                   ))}
                 </ol>
               )}
@@ -119,16 +112,15 @@ export function TodayPlanner({
                 <>
                   {!plan.nothingLeft && plan.today[0] && plan.days[0] && plan.days[0].score > plan.today[0].score + 0.05 && (
                     <p className="mb-3 text-sm text-stone-700">
-                      Today isn't ideal:{" "}
+                      Better:{" "}
                       <strong>
                         {dayName(plan.days[0].day)} {slotTime(plan.days[0])}
-                      </strong>{" "}
-                      scores {displayScore(plan.days[0].score) - displayScore(plan.today[0].score)} points higher.
+                      </strong>
                     </p>
                   )}
                   <ol className="space-y-3">
                     {plan.days.map((s, i) => (
-                      <SlotCard key={s.start} slot={s} rank={i + 1} kinds={plan.resolved} duration={plan.duration} showDate />
+                      <SlotCard key={s.start} slot={s} rank={i + 1} kinds={plan.resolved} showDate />
                     ))}
                   </ol>
                 </>
@@ -214,9 +206,8 @@ function LiveKindRow({ kind, machines, avgWorkout, now }: { kind: plannerKind; m
   )
 }
 
-// one kind in a slot, "Treadmill · 98% chance one is free · usually 3 of 4 free" + the suggested unit
-function KindInSlot({ kind, p, typical, suggestion }: { kind: plannerKind; p: number; typical: number; suggestion: unitSuggestion }) {
-  const n = kind.units.filter((u) => u.available).length
+// one kind in a slot, "Treadmill · 98% free"
+function KindInSlot({ kind, p }: { kind: plannerKind; p: number }) {
   let tone = "text-[#AE2C2C]"
   if (p >= 0.7) tone = "text-[#1B7234]"
   else if (p >= 0.45) tone = "text-[#7A5A00]"
@@ -224,29 +215,11 @@ function KindInSlot({ kind, p, typical, suggestion }: { kind: plannerKind; p: nu
     <li className="rounded-md bg-white/70 px-2.5 py-1.5 text-sm">
       <span className="font-semibold text-stone-900">{kind.name}</span>
       {kind.collectingData ? (
-        <span className="text-stone-600"> · not enough data yet (live sensor, still collecting)</span>
+        <span className="text-stone-600"> · not enough data yet</span>
       ) : (
         <span className="text-stone-700">
           {" "}
-          · <strong className={tone}>{formatPercent(p)}</strong> chance {n > 1 ? "one is" : "it’s"} free
-          {n > 1 && ` · usually ${Math.min(n, Math.round(typical))} of ${n} free`}
-        </span>
-      )}
-      {suggestion.unitId && (
-        <span className="block text-xs text-stone-600">
-          {suggestion.swappedLive ? (
-            <>
-              We suggest <UnitLink id={suggestion.unitId} />: it’s free right now
-            </>
-          ) : n > 1 ? (
-            <>
-              We suggest <UnitLink id={suggestion.unitId} />, usually the quietest at this time
-            </>
-          ) : (
-            <>
-              Use <UnitLink id={suggestion.unitId} />
-            </>
-          )}
+          · <strong className={tone}>{formatPercent(p)}</strong> free
         </span>
       )}
     </li>
@@ -258,13 +231,11 @@ function SlotCard({
   slot,
   rank,
   kinds,
-  duration,
   showDate = false,
 }: {
   slot: datedSlot
   rank: number
   kinds: plannerKind[]
-  duration: number // estimated workout length, seconds (to warn when the current block is nearly over)
   showDate?: boolean
 }) {
   const left = Math.round(slot.remainingMs / 60_000)
@@ -289,19 +260,15 @@ function SlotCard({
               {slotTime(slot)}
             </p>
           )}
-          {slot.current && left * 60 < duration && (
-            <p className="text-xs font-semibold text-[#7A5A00]">Not quite enough time for the whole workout (~{formatDuration(duration)}).</p>
-          )}
-          <GymBusy occupancy={slot.gymOccupancy} />
           <ul className="mt-2 space-y-1">
             {order.map((id) => {
               const k = byID.get(id)!
               const p = per.get(id)!
-              return <KindInSlot key={id} kind={k} p={p.pFree} typical={p.typicalFree} suggestion={suggestions.get(id)!} />
+              return <KindInSlot key={id} kind={k} p={p.pFree} />
             })}
           </ul>
           <p className="mt-2 text-xs text-stone-700">
-            <span className="font-semibold">Suggested order:</span>{" "}
+            <span className="font-semibold">Order:</span>{" "}
             {order.map((id, i) => {
               const unit = suggestions.get(id)?.unitId
               return (

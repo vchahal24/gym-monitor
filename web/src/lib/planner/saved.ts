@@ -1,10 +1,8 @@
 // SAVED PLANNER DATA
 // Purpose: checks planner data read back from localStorage before we trust it
-// picks and plans are stored by machine kind ("treadmill")
+// picks are stored by machine kind ("treadmill")
 // anything from an older version (IDs like "M02", "L02" or even "TM01") or edited by hand
 // gets cleaned or dropped instead of crashing the page
-
-import type { Plan } from "./weekly"
 
 // plain object, not an array or null
 function isObj(x: unknown): x is Record<string, unknown> {
@@ -18,37 +16,6 @@ function isStrArray(x: unknown): x is string[] {
 // today picks, keeps only kinds we know (old machine IDs just get dropped)
 export function cleanPicked<K extends string>(raw: unknown, known: ReadonlySet<K>): K[] {
   return isStrArray(raw) ? [...new Set(raw.filter((id): id is K => known.has(id as K)))] : []
-}
-
-export interface savedPlan {
-  id: string
-  savedAt: string
-  plan: Plan
-}
-
-// every kind id a saved plan mentions, null if the plan isnt shaped right
-function planIDs(plan: unknown): string[] | null {
-  if (!isObj(plan) || !Array.isArray(plan.workouts)) return null
-  const ids: string[] = []
-  for (const w of plan.workouts) {
-    if (!isObj(w) || !Array.isArray(w.kinds) || !isObj(w.slot)) return null
-    for (const m of w.kinds) {
-      if (!isObj(m) || typeof m.id !== "string") return null
-      ids.push(m.id)
-    }
-  }
-  return ids
-}
-
-// saved plans, one that mentions any unknown kind or is broken (for example saved by unit) is thrown out whole
-export function cleanSavedPlans(raw: unknown, known: ReadonlySet<string>): { plans: savedPlan[]; dropped: number } {
-  if (!Array.isArray(raw)) return { plans: [], dropped: 0 }
-  const plans: savedPlan[] = []
-  for (const s of raw) {
-    const ids = isObj(s) && typeof s.id === "string" && typeof s.savedAt === "string" ? planIDs(s.plan) : null
-    if (ids && ids.every((id) => known.has(id))) plans.push(s as unknown as savedPlan)
-  }
-  return { plans, dropped: raw.length - plans.length }
 }
 
 // weekly form, laid over the defaults field by field
