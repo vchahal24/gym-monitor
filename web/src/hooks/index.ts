@@ -8,7 +8,6 @@ export {
   useMaintenanceActions,
   useMachineControl,
   useNotifications,
-  useZones,
   useBridge,
   useConnectionStatus,
   useDemoControls,

@@ -265,7 +265,7 @@ export function SensorHealthSection({ machines, now }: { machines: Machine[] | u
   return (
     <Card title="Sensor health" headingID="sensor-title">
       <p className="mb-3 text-sm text-stone-700">
-        <strong>{online}</strong> of {machines.length} nodes online. A node is marked offline after 90 s without a packet or heartbeat (sent every 30 s).
+        <strong>{online}</strong> of {machines.length} nodes online. A node is marked offline after 90 s without a packet (sent every 30 s).
       </p>
       <div className="max-h-[26rem] overflow-y-auto">
         <table className="w-full text-sm">

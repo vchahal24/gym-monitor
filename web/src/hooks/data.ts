@@ -2,7 +2,7 @@
 // Purpose: every hook components get data through, nothing imports a data source directly
 
 import { useMemo, useState, useSyncExternalStore } from "react"
-import { FLOOR_ZONES, GYM_LAYOUT } from "../config/gym-layout"
+import { GYM_LAYOUT } from "../config/gym-layout"
 import { buildNotifications } from "../lib/notifications"
 import { readJSON, writeJSON } from "../lib/storage"
 import { adminSession } from "../data/adminSession"
@@ -337,23 +337,6 @@ export function useMachineControl() {
   }
 }
 
-const ZONES_REFRESH_MS = 60_000
-
-// cleaning load per zone (refreshed every minute and after "mark cleaned")
-export function useZones() {
-  const { ds } = useDataContext()
-  const wrap = useAdminCall()
-  const session = useSyncExternalStore(adminSession.subscribe, adminSession.get)
-  const tick = useNow(ZONES_REFRESH_MS)
-  const [nonce, setNonce] = useState(0)
-  const { data: zones, error } = useFetch(session ? `zones#${tick.getTime()}:${nonce}` : null, () => ds.getZones(session!.token))
-  return {
-    zones,
-    error,
-    markCleaned: (zoneId: string) => wrap((t) => ds.markZoneCleaned(zoneId, t)).finally(() => setNonce((n) => n + 1)),
-  }
-}
-
 const DISMISSED_KEY = "gym-monitor.admin.dismissed-notifications"
 // dismissed notification ids in localStorage + listeners so every bell stays in sync
 const dismissedStore = (() => {
@@ -378,24 +361,21 @@ const dismissedStore = (() => {
   }
 })()
 
-// admin notifications, cleaning alerts, machines due for service, offline nodes and long holds
+// admin notifications: machines due for service, offline nodes and long holds
 // dismissed ids are remembered in localStorage
 export function useNotifications(admin?: { events: StateEvent[]; stats: MachineStats[] }) {
   const { machines } = useLiveSnapshot()
-  const { zones } = useZones()
   const now = useNow(30_000)
   const dismissed = useSyncExternalStore(dismissedStore.subscribe, dismissedStore.get)
   const all = useMemo(
     () =>
       buildNotifications({
         now: now.getTime(),
-        zones,
-        zoneNames: ZONE_NAMES,
         machines,
         events: admin?.events,
         maintenance: admin ? new Map(admin.stats.map((s) => [s.machineId, s.maintenanceHistory])) : undefined,
       }),
-    [now, zones, machines, admin],
+    [now, machines, admin],
   )
   const unread = all.filter((n) => !dismissed.has(n.id))
   return {
@@ -405,5 +385,3 @@ export function useNotifications(admin?: { events: StateEvent[]; stats: MachineS
     dismissAll: () => dismissedStore.add(unread.map((n) => n.id)),
   }
 }
-
-const ZONE_NAMES = new Map(FLOOR_ZONES.map((z) => [z.id, z.label.split(" · ")[0]]))

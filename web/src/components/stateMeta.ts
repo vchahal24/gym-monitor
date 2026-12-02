@@ -72,7 +72,7 @@ export function offlineLabel(m: Pick<Machine, "sensor">): { label: string; detai
     return {
       label: "No data from sensor",
       detail:
-        "No packet or heartbeat from the sensor node for over 90 s, so its state is unknown. It isn’t counted in live availability, and the time is left out of its usage stats.",
+        "No packet from the sensor node for over 90 s, so its state is unknown. It isn’t counted in live availability, and the time is left out of its usage stats.",
     }
   }
   if (!s.bridgeConnected) {
@@ -93,7 +93,7 @@ export function offlineLabel(m: Pick<Machine, "sensor">): { label: string; detai
   if (s.waiting) return { label: "Waiting for sensor", detail: "No packet from this node since the bridge started. Power it on, or wait for its next heartbeat." }
   return {
     label: "No data from sensor",
-    detail: `No packet or heartbeat from the node for over ${s.offlineAfterSeconds} s, so its state is unknown. It isn’t counted in live availability, and the time is left out of its usage stats.`,
+    detail: `No packet from the node for over ${s.offlineAfterSeconds} s, so its state is unknown. It isn’t counted in live availability, and the time is left out of its usage stats.`,
   }
 }
 

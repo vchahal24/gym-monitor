@@ -150,8 +150,6 @@ export const MACHINE_POPULARITY: Record<string, number> = {
   BC01: 0.72,
   TM01: 0.88,
   TM02: 0.86,
-  TM03: 0.84,
-  TM04: 0.82,
   RW01: 0.62,
   RW02: 0.55,
   BK01: 0.76,

@@ -23,7 +23,6 @@ const AdminPages = {
   investments: lazy(() => admin().then((m) => ({ default: m.InvestmentsPage }))),
   "peak-hours": lazy(() => admin().then((m) => ({ default: m.PeakHoursPage }))),
   sessions: lazy(() => admin().then((m) => ({ default: m.SessionsPage }))),
-  cleaning: lazy(() => admin().then((m) => ({ default: m.CleaningPage }))),
   maintenance: lazy(() => admin().then((m) => ({ default: m.MaintenancePage }))),
   "machine-control": lazy(() => admin().then((m) => ({ default: m.MachineControlPage }))),
   sensors: lazy(() => admin().then((m) => ({ default: m.SensorsPage }))),
@@ -39,6 +38,7 @@ export default function App() {
           <Route element={<Layout />}>
             <Route index element={<HomePage />} />
             <Route path="machine/:id" element={<MachinePage />} />
+            <Route path="admin/machine/:id" element={<RequireAdmin><MachinePage adminDetails /></RequireAdmin>} />
             <Route path="plan" element={<PlanPage />} />
             <Route path="admin/login" element={<AdminLoginPage />} />
             <Route

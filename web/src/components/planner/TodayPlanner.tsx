@@ -67,7 +67,7 @@ export function TodayPlanner({
       <div className="space-y-5 lg:col-span-3">
         {!plan || !data ? (
           <Card title="Your plan for today" headingID="today-plan">
-            <p className="text-stone-700">{!data ? "Loading 4 weeks of history…" : "Pick the machines you want to use today, or tap a preset."}</p>
+            <p className="text-stone-700">{!data ? "Loading 4 weeks of history…" : "Choose the machines you want to use today, or click a preset."}</p>
           </Card>
         ) : (
           <>

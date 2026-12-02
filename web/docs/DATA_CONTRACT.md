@@ -109,7 +109,7 @@ interface Maintenance {
 interface Machine {
   id: string;
   name: string;           // "Seated Leg Press"
-  zoneId: string;         // "legs" — used for cleaning load
+  zoneId: string;         // "legs" — the floor zone
   group: MachineGroup;
   kind: MachineKind;
   state: MachineState;    // last sensor state
@@ -200,8 +200,6 @@ interface MachineStats {
 | PUT | `/api/admin/machines/:id/state` | `Machine` (body `{ state, mode: "one-off" \| "hold" }`; auth) |
 | DELETE | `/api/admin/machines/:id/state` | `Machine`, releases a hold (auth) |
 | GET | `/api/admin/overrides` | audit log `{ machineId, from, to, mode, by, at }[]` (auth) |
-| GET | `/api/admin/zones` | `{ zoneId, lastCleaned, sessionsSince, occupiedMinutesSince }[]` (auth) |
-| POST | `/api/admin/zones/:zoneId/cleaned` | marks zone cleaned (auth) |
 | GET | `/api/admin/export/popularity.csv` | CSV (auth) |
 | WS  | `/ws` | pushes `{ type: "state", event }`, `{ type: "online", machineId, online }`, `{ type: "maintenance", machine }`, `{ type: "override", machine }` |
 

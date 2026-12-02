@@ -69,8 +69,7 @@ export function PlanPage() {
         <div>
           <h1 className="font-display text-4xl leading-none text-brown sm:text-5xl">Plan your workout</h1>
           <p className="mt-1 text-sm text-stone-600">
-            Pick the kinds of machine you want; we work out how likely one is free (from the last 4 weeks) and which one to use. Machines in maintenance or
-            without sensor data are never suggested.
+            Pick the machines to add to your workout. We will decide based on how likely it is free and suggest which ones to use.
           </p>
         </div>
         <div role="tablist" aria-label="Planner mode" className="flex gap-2 print:hidden">

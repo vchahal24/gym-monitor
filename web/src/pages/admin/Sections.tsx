@@ -8,7 +8,7 @@ import { MaintenanceManager } from "../../components/admin/MaintenanceManager"
 import { PopularitySection } from "../../components/admin/Popularity"
 import { PeakHoursSection, RecommendationsSection, SaturationSection, SensorHealthSection, SessionInsightsSection } from "../../components/admin/Sections"
 import { Card } from "../../components/Card"
-import { useMachineControl, useNotifications, useZones } from "../../hooks"
+import { useMachineControl, useNotifications } from "../../hooks"
 import { toCSV } from "../../lib/admin"
 import { formatBlock, formatDay, formatPercent } from "../../lib/format"
 import { downloadText } from "../../lib/storage"
@@ -127,7 +127,6 @@ export function SensorsPage() {
 export function ExportsPage() {
   const { view, now, exportPopularity, exportRecommendations } = useAdmin()
   const { log } = useMachineControl()
-  const { zones } = useZones()
   const stamp = localDateKey(now)
   const items: { title: string; detail: string; run?: () => void }[] = [
     {
@@ -148,21 +147,6 @@ export function ExportsPage() {
             downloadText(
               `overrides-${stamp}.csv`,
               toCSV([["at", "machine", "from", "to", "mode", "by"], ...log.map((e) => [e.at, e.machineId, e.from, e.to, e.mode, e.by])]),
-              "text/csv",
-            )
-        : undefined,
-    },
-    {
-      title: "Zone cleaning load",
-      detail: "Sessions and occupied minutes since each zone was last cleaned.",
-      run: zones
-        ? () =>
-            downloadText(
-              `zones-${stamp}.csv`,
-              toCSV([
-                ["zone", "last_cleaned", "sessions_since", "occupied_min_since"],
-                ...zones.map((z) => [z.zoneId, z.lastCleaned, z.sessionsSince, z.occupiedMinutesSince]),
-              ]),
               "text/csv",
             )
         : undefined,

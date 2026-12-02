@@ -1,12 +1,11 @@
 // NOTIFICATION LIST
 // Purpose: the admin notifications list used by the bell and the overview
 
-import { Brush, Lock, WifiOff, Wrench, X } from "lucide-react"
+import { Lock, WifiOff, Wrench, X } from "lucide-react"
 import { Link } from "react-router"
 import type { adminNotification } from "../../lib/notifications"
 
 const KIND = {
-  cleaning: { icon: Brush, tint: "#E3F1E6", ink: "#0B4A2E", label: "Cleaning" },
   service: { icon: Wrench, tint: "#FDE8D7", ink: "#A04A06", label: "Service due" },
   offline: { icon: WifiOff, tint: "#EEEBE6", ink: "#4A443E", label: "Offline node" },
   hold: { icon: Lock, tint: "#FCF3D2", ink: "#5C4300", label: "Long hold" },
