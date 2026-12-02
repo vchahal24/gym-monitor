@@ -35,7 +35,6 @@ export function AdminLoginPage() {
   return (
     <div className="mx-auto max-w-md py-8">
       <h1 className="font-display text-5xl leading-none text-brown">Admin login</h1>
-      <p className="mt-1 text-sm text-stone-600">For gym staff: machine popularity, maintenance and sensor health.</p>
 
       {isMock && (
         <div className="mt-5 flex gap-3 rounded-lg border-2 border-dashed border-mustard bg-[#FCF3D2] px-4 py-3 text-sm text-[#5C4300]" role="note">

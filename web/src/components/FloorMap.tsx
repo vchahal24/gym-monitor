@@ -1,7 +1,7 @@
 // FLOOR MAP
 // Purpose: the top down SVG map of the gym with every machine as a status coloured tile
 
-import { Lock, WifiOff, Wrench } from "lucide-react"
+import { WifiOff, Wrench } from "lucide-react"
 import type { KeyboardEvent, ReactNode } from "react"
 import {
   ENTRANCE,
@@ -24,7 +24,7 @@ import { restingCountdownSeconds } from "../lib/remaining"
 import { nowFor } from "../lib/timing"
 import type { Machine } from "../types"
 import { MachineIcon } from "./icons/MachineIcon"
-import { STATE_META, offlineLabel } from "./stateMeta"
+import { STATE_META, OFFLINE_BANNER } from "./stateMeta"
 
 interface floorMapProps {
   machines: Machine[]
@@ -160,15 +160,13 @@ function MachineShape({
   const meta = STATE_META[status]
   const countdown = offline || maint ? null : restingCountdownSeconds(machine, now)
   const forTime = formatDuration((nowFor(machine, now).getTime() - Date.parse(machine.since)) / 1000)
-  const offText = offlineLabel(machine).label
+  const offText = OFFLINE_BANNER.label
 
   let statusText: string
   if (maint) statusText = `out of service: ${machine.maintenance?.reason}`
   else if (offline) statusText = `offline, ${offText.toLowerCase()}`
   else if (countdown !== null) statusText = `${meta.label} for ${forTime}, free in at most ${formatTimer(countdown)} if no movement`
   else statusText = `${meta.label} for ${forTime}`
-  const held = machine.override?.mode === "hold" && !maint
-  if (held) statusText += ", held by staff"
   const label = `${machine.id} ${machine.name}: ${statusText}${layout.prototype ? ", live sensor" : ""}`
 
   function onKey(e: KeyboardEvent) {
@@ -241,7 +239,6 @@ function MachineShape({
       {layout.prototype && <LiveBadge x={x - half - 10} y={y - half - 10} />}
       {maint && <CornerBadge x={x + half} y={y - half} ring="#F07B1F" ink="#A04A06" icon={<Wrench x={-7} y={-7} size={14} strokeWidth={2.6} />} />}
       {offline && <CornerBadge x={x + half} y={y - half} ring="#8C847A" ink="#4A443E" icon={<WifiOff x={-7} y={-7} size={14} strokeWidth={2.6} />} />}
-      {held && <CornerBadge x={x + half} y={y + half - 8} ring="#0B4A2E" ink="#0B4A2E" icon={<Lock x={-7} y={-7} size={14} strokeWidth={2.6} />} />}
       {countdown !== null && <CountdownPill x={x + half} y={y - half} text={`≤${formatTimer(countdown)}`} />}
     </g>
   )

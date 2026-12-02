@@ -68,9 +68,7 @@ export function PlanPage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-display text-4xl leading-none text-brown sm:text-5xl">Plan your workout</h1>
-          <p className="mt-1 text-sm text-stone-600">
-            Pick the machines to add to your workout. We will decide based on how likely it is free and suggest which ones to use.
-          </p>
+          <p className="mt-1 text-sm text-stone-600">Pick the machines you want to use.</p>
         </div>
         <div role="tablist" aria-label="Planner mode" className="flex gap-2 print:hidden">
           {tab("today", "Today")}

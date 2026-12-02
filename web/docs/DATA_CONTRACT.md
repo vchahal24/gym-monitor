@@ -318,7 +318,7 @@ every 5 s while the channel is down. The bridge's `offline_spans` and
   (`CLOUD_LIVE_HEARTBEAT_MS`) **and** `coordinator_connected` is true. The
   browser re-checks every 2 s, because a laptop that dies sends nothing.
   Otherwise the machine is `online: false` with `sensor.fromCloud: true`, and
-  says "Sensor offline, showing recorded history". Its stats and heatmaps stay.
+  says "Bridge not connected". Its stats and heatmaps stay.
 - **A spell left open by a laptop that died** ends at that node's last
   heartbeat, so the time after it counts as "not recording", not as idle.
 - **Header (`bridgeStatus`):** `live` (any real node live), `sensors-offline`

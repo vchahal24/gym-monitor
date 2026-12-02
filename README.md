@@ -79,8 +79,8 @@ bridge uploads what it records to a free Supabase project, and the website
 reads it from there. There's no tunnel and nothing connects to the PC.
 
 - **Bridge running, coordinator plugged in:** LE01 and LP01 are live.
-- **PC off or coordinator unplugged:** LE01 and LP01 are greyed out ("Sensor
-  offline, showing recorded history"), but their heatmaps, stats, sessions and
+- **PC off or coordinator unplugged:** LE01 and LP01 are greyed out ("Bridge not
+  connected"), but their heatmaps, stats, sessions and
   timeline still show what was recorded. The other machines keep simulating.
 
 1. **Create the Supabase project.** Sign in at https://supabase.com, choose

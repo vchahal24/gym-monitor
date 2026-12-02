@@ -100,7 +100,6 @@ export function generatePatternPlans(input: weeklyInput, data: plannerData, now:
   const candidates: candidate[] =
     days === 7 ? weeklyCandidates(pattern, offsets, prepared, minRest) : driftCandidates(pattern, offsets, days, prepared, minRest, now)
   if (days === 7) notes.unshift("Your cycle is exactly 7 days, so it repeats every week: all 7 starting weekdays were tried.")
-  else notes.unshift(`Your cycle is ${days} days, so it drifts across the weeks. Each plan is laid out over the next 4 weeks and scored on the average.`)
 
   if (candidates.length === 0) {
     notes.push("No start day fits your availability. Try ticking more time slots or changing the rest days.")
@@ -113,8 +112,6 @@ export function generatePatternPlans(input: weeklyInput, data: plannerData, now:
   const picked = pickCandidates(candidates, input.sameTime, n, notes, PATTERN_TEXT, {
     quietest: (c) => avg(c),
     consistent: (c) => -10 * c.distinctBlocks + avg(c),
-    // out of whats left, starting sooner is better
-    spread: (c) => avg(c) - 0.01 * (c.startDay ?? 0),
   })
   const plans: Plan[] = picked.map(({ strategy, c }) => ({
     ...buildPlan(strategy, c, workouts, prepared, PATTERN_TEXT),
@@ -138,7 +135,6 @@ function weeklyCandidates(pattern: restPattern, offsets: number[], prepared: Ret
       total: slots.reduce((a, s) => a + s.score, 0),
       sameTime: slots.every((s) => s.block === slots[0].block),
       minRest,
-      evenness: 1,
       distinctBlocks: new Set(slots.map((s) => s.block)).size,
       missed: 0,
       startDay: start,
@@ -154,7 +150,6 @@ function weeklyCandidates(pattern: restPattern, offsets: number[], prepared: Ret
         total: ss.reduce((a, s) => a + s.score, 0),
         sameTime: true,
         minRest,
-        evenness: 1,
         distinctBlocks: 1,
         missed: 0,
         startDay: start,
@@ -211,7 +206,6 @@ function driftCandidates(
         total: ok.reduce((a, c) => a + c.slot.score, 0),
         sameTime: ok.every((c) => c.slot.block === ok[0].slot.block),
         minRest,
-        evenness: 1,
         distinctBlocks: new Set(ok.map((c) => c.slot.block)).size,
         missed,
         startDay: start,

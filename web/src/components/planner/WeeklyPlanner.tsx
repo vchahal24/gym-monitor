@@ -1,45 +1,18 @@
 // WEEKLY PLANNER
-// Purpose: the Weekly plan tab of Plan Your Workout, form, plans, save, .ics and print
+// Purpose: the Weekly plan tab of Plan Your Workout, the form and the plans
 
-import { CalendarPlus, Printer, Save, Trash2 } from "lucide-react"
-import { useEffect, useMemo, useState } from "react"
-import { formatDateTime } from "../../lib/format"
-import { GYM_LAYOUT } from "../../config/gym-layout"
-import {
-  AVAILABILITY_PRESETS,
-  DAY_PRESETS,
-  cleanSavedPlans,
-  planToICS,
-  planWeek,
-  resolveKinds,
-  substitutionText,
-  type Plan,
-  type plannerData,
-  type plannerKind,
-  type savedPlan,
-} from "../../lib/planner"
-import { downloadText, readJSON, writeJSON } from "../../lib/storage"
+import { useMemo } from "react"
+import { AVAILABILITY_PRESETS, DAY_PRESETS, planWeek, type Plan, type plannerData, type plannerKind } from "../../lib/planner"
 import { BLOCKS, DAY_LABELS } from "../../lib/time"
 import { Card } from "../Card"
 import { formPattern, MAX_WORKOUTS, withPattern, type weeklyForm } from "./weeklyForm"
 import { PlanCalendar } from "./PlanCalendar"
 import { RestPatternEditor } from "./RestPatternEditor"
-import { GymBusy, PFree, ScoreBadge } from "./bits"
+import { OrderList, ScoreBadge } from "./bits"
 import { dayName, slotTime } from "./format"
 import { KindPicker } from "./KindPicker"
-import { UnitLink } from "./TodayPlanner"
 
-const SAVED_KEY = "gym-monitor.saved-plans"
-const KNOWN_IDS: ReadonlySet<string> = new Set(GYM_LAYOUT.map((l) => l.kind))
-
-// saved plans stored by unit (older versions) or with unknown kinds are dropped
-function loadSaved(): savedPlan[] {
-  const { plans, dropped } = cleanSavedPlans(readJSON<unknown>(SAVED_KEY, []), KNOWN_IDS)
-  if (dropped > 0) writeJSON(SAVED_KEY, plans)
-  return plans
-}
-
-// the form, then the 3 alternative plans
+// the form, then the quietest and the consistent plan
 export function WeeklyPlanner({
   kinds,
   data,
@@ -51,19 +24,6 @@ export function WeeklyPlanner({
   form: weeklyForm
   onForm: (f: weeklyForm) => void
 }) {
-  const [saved, setSaved] = useState<savedPlan[]>(loadSaved)
-  const [printOnly, setPrintOnly] = useState<string | null>(null)
-  const [savedNote, setSavedNote] = useState<string | null>(null)
-
-  useEffect(() => {
-    if (!printOnly) return
-    const t = setTimeout(() => {
-      window.print()
-      setPrintOnly(null)
-    }, 50)
-    return () => clearTimeout(t)
-  }, [printOnly])
-
   const result = useMemo(() => {
     if (!data) return null
     return planWeek(
@@ -84,25 +44,9 @@ export function WeeklyPlanner({
     return onForm({ ...form, workouts: form.workouts.map((w, j) => (j === i ? { ...w, ...patch } : w)) })
   }
 
-  function save(plan: Plan) {
-    const savedAt = new Date().toISOString()
-    const next = [{ id: `${savedAt}-${plan.strategy}`, savedAt, plan }, ...saved].slice(0, 10)
-    setSaved(next)
-    setSavedNote(writeJSON(SAVED_KEY, next) ? `Saved “${plan.title}”.` : "Saved for this visit only: your browser blocked storage.")
-  }
-  function remove(id: string) {
-    const next = saved.filter((s) => s.id !== id)
-    setSaved(next)
-    writeJSON(SAVED_KEY, next)
-  }
-  function exportICS(plan: Plan) {
-    if (!data) return
-    downloadText(`workout-plan-${plan.strategy}.ics`, planToICS(plan, data.kinds), "text/calendar")
-  }
-
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-5 print:hidden">
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-5">
         <Card title="Your workouts" headingID="wk-workouts" className="xl:col-span-3">
           <label className="flex items-center gap-2 text-sm font-semibold text-stone-800">
             Workouts per week
@@ -238,72 +182,20 @@ export function WeeklyPlanner({
       ) : (
         <>
           {result.notes.length > 0 && (
-            <ul className="space-y-1 rounded-lg bg-[#FCF3D2] px-4 py-3 text-sm text-[#5C4300] print:hidden" role="note">
+            <ul className="space-y-1 rounded-lg bg-[#FCF3D2] px-4 py-3 text-sm text-[#5C4300]" role="note">
               {result.notes.map((n) => (
                 <li key={n}>{n}</li>
               ))}
             </ul>
           )}
-          {savedNote && (
-            <p className="text-sm font-semibold text-forest print:hidden" role="status">
-              {savedNote}
-            </p>
-          )}
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
             {result.plans.map((p, i) => (
-              <div key={p.strategy} className={printOnly && printOnly !== p.strategy ? "print:hidden" : "break-inside-avoid"}>
-                <PlanCard plan={p} index={i} names={names} onSave={() => save(p)} onICS={() => exportICS(p)} onPrint={() => setPrintOnly(p.strategy)} />
-              </div>
+              <PlanCard key={p.strategy} plan={p} index={i} names={names} />
             ))}
           </div>
         </>
       )}
 
-      {saved.length > 0 && (
-        <Card title="Saved plans" headingID="wk-saved" className="print:hidden">
-          <ul className="divide-y divide-stone-100">
-            {saved.map((s) => (
-              <li key={s.id} className="flex flex-wrap items-center gap-3 py-2">
-                <span className="min-w-0 flex-1">
-                  <span className="block font-semibold text-stone-900">
-                    {s.plan.title} · score {s.plan.score}
-                  </span>
-                  <span className="block text-xs text-stone-600">
-                    {s.plan.workouts.map((w) => `${dayName(w.slot.day)} ${slotTime(w.slot)} ${w.name}`).join(" · ")}
-                  </span>
-                  <span className="block text-xs text-stone-500">Saved {formatDateTime(s.savedAt)}</span>
-                  {data &&
-                    s.plan.workouts.flatMap((w) =>
-                      resolveKinds(
-                        w.kinds.map((k) => k.id),
-                        data.kinds,
-                      ).substitutions.map((sub) => (
-                        <span key={`${w.workoutIndex}:${sub.originalId}`} className="block text-xs font-semibold text-[#7A3A08]">
-                          {w.name}: {substitutionText(sub, data.kinds).replace("is planned instead", "is the closest swap today")}
-                        </span>
-                      )),
-                    )}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => exportICS(s.plan)}
-                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-sm text-forest hover:bg-cream"
-                >
-                  <CalendarPlus size={15} aria-hidden /> .ics
-                </button>
-                <button
-                  type="button"
-                  onClick={() => remove(s.id)}
-                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-sm text-active hover:bg-[#FBE4E4]"
-                  aria-label={`Delete saved plan ${s.plan.title}`}
-                >
-                  <Trash2 size={15} aria-hidden /> Delete
-                </button>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
     </div>
   )
 }
@@ -363,22 +255,8 @@ function AvailabilityGrid({ value, onChange }: { value: boolean[][]; onChange: (
   )
 }
 
-// one of the 3 plans with save / .ics / print
-function PlanCard({
-  plan,
-  index,
-  names,
-  onSave,
-  onICS: onICS,
-  onPrint,
-}: {
-  plan: Plan
-  index: number
-  names: Map<string, string>
-  onSave: () => void
-  onICS: () => void
-  onPrint: () => void
-}) {
+// one plan: per workout the best time and the machine order
+function PlanCard({ plan, index, names }: { plan: Plan; index: number; names: Map<string, string> }) {
   return (
     <Card
       title={
@@ -396,64 +274,24 @@ function PlanCard({
       {plan.calendar && <PlanCalendar plan={plan} />}
       <ol className={`mt-4 space-y-3 ${plan.calendar ? "hidden" : ""}`}>
         {plan.workouts.map((w) => {
-          const pf = new Map(w.slot.perMachine.map((p) => [p.id, p]))
           const unit = new Map(w.units.map((u) => [u.kind, u.unitId]))
           return (
-            <li key={w.workoutIndex} className="rounded-lg bg-cream p-3">
-              <p className="font-display text-2xl leading-none text-brown">
-                {dayName(w.slot.day)} · {slotTime(w.slot)}
+            <li key={w.workoutIndex} className="rounded-lg bg-cream p-3 text-sm text-stone-800">
+              <p className="font-semibold text-stone-900">{w.name}</p>
+              <p>
+                Best time: {dayName(w.slot.day)} {slotTime(w.slot)}
               </p>
-              <p className="mt-0.5 text-sm font-semibold text-stone-900">{w.name}</p>
-              <p className="mt-1 text-sm text-stone-700">{w.explanation}.</p>
-              <div className="mt-2 flex flex-wrap gap-1">
-                {w.kinds.map((m) => (
-                  <PFree key={m.id} name={m.name} p={pf.get(m.id)?.pFree ?? 0} noData={!!pf.get(m.id)?.noData} />
-                ))}
-              </div>
-              <p className="mt-1.5 text-xs text-stone-700">
-                <span className="font-semibold">Suggested units:</span>{" "}
-                {w.order.map((k, i) => (
-                  <span key={k}>
-                    {i > 0 && " · "}
-                    {names.get(k)} {unit.get(k) ? <UnitLink id={unit.get(k)!} /> : <em>none in service</em>}
-                  </span>
-                ))}
-              </p>
-              <div className="mt-1.5">
-                <GymBusy occupancy={w.slot.gymOccupancy} />
-              </div>
-              <p className="mt-1 text-xs text-stone-700">
-                <span className="font-semibold">Order:</span> {w.order.map((id) => names.get(id) ?? id).join(" → ")}
-              </p>
+              <OrderList items={w.order.map((k) => ({ kind: k, name: names.get(k) ?? k, unitId: unit.get(k) ?? null }))} />
             </li>
           )
         })}
       </ol>
       <p className="mt-3 text-xs text-stone-500">
         {plan.cycle
-          ? `Rest pattern: ${plan.cycle.order.map((w, i) => `${plan.workouts.find((x) => x.workoutIndex === w)?.name.replace(/^Day \w: /, "") ?? ""} +${plan.cycle!.restAfter[i]}`).join(" → ")} (${plan.cycle.days}-day cycle${plan.cycle.drift ? ", drifts" : ""}).`
+          ? `Rest pattern: ${plan.cycle.order.map((w, i) => `${plan.workouts.find((x) => x.workoutIndex === w)?.name.replace(/^Day \w: /, "") ?? ""} +${plan.cycle!.restAfter[i]}`).join(" → ")} (${plan.cycle.days}-day cycle).`
           : `At least ${plan.minRest} rest day${plan.minRest === 1 ? "" : "s"} between workouts.`}
         {plan.missed ? ` ${plan.missed} workout day${plan.missed === 1 ? "" : "s"} had no available time slot.` : ""}
       </p>
-      <div className="mt-3 flex flex-wrap gap-2 print:hidden">
-        <ActionButton onClick={onSave} icon={<Save size={15} />} label="Save" />
-        <ActionButton onClick={onICS} icon={<CalendarPlus size={15} />} label="Export .ics" />
-        <ActionButton onClick={onPrint} icon={<Printer size={15} />} label="Print" />
-      </div>
     </Card>
-  )
-}
-
-// small icon + text button on a plan card
-function ActionButton({ onClick, icon, label }: { onClick: () => void; icon: React.ReactNode; label: string }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="inline-flex items-center gap-1.5 rounded-lg border border-forest/30 bg-white px-3 py-1.5 text-sm font-semibold text-forest hover:bg-forest hover:text-cream focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest"
-    >
-      <span aria-hidden>{icon}</span>
-      {label}
-    </button>
   )
 }

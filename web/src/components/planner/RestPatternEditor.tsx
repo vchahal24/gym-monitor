@@ -117,11 +117,7 @@ export function RestPatternEditor({ pattern, names, onChange }: { pattern: restP
       </ol>
       <p className="mt-2 text-sm text-stone-800" aria-live="polite">
         <strong>{n}</strong> workout{n === 1 ? "" : "s"} + <strong>{restDays}</strong> rest day{restDays === 1 ? "" : "s"} = <strong>{total}-day cycle</strong>{" "}
-        {total === 7 ? (
-          <span className="ml-1 rounded-full bg-[#E2F4E6] px-2 py-0.5 text-xs font-semibold text-[#1B7234]">repeats every week</span>
-        ) : (
-          <span className="ml-1 rounded-full bg-[#FCF3D2] px-2 py-0.5 text-xs font-semibold text-[#7A5A00]">drifts across weeks · planned over 4 weeks</span>
-        )}
+        {total === 7 && <span className="ml-1 rounded-full bg-[#E2F4E6] px-2 py-0.5 text-xs font-semibold text-[#1B7234]">repeats every week</span>}
       </p>
     </div>
   )

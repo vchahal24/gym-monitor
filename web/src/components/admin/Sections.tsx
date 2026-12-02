@@ -1,138 +1,88 @@
 // ADMIN SECTIONS
 // Purpose: the chart heavy admin sections, recommendations, saturation, peak hours, sessions and sensors
 
-import { CircleSlash, ShoppingCart, Wrench } from "lucide-react"
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
-import { GROUP_LABELS, GROUP_STYLE, kindPlural } from "../../config/gym-layout"
+import { kindPlural } from "../../config/gym-layout"
 import type { kindRow, recommendation, restInsightsType } from "../../lib/admin"
-import { formatBlock, formatDay, formatDuration, formatPercent, formatRelative } from "../../lib/format"
+import { formatBlock, formatDay, formatPercent, formatRelative } from "../../lib/format"
 import { BLOCKS, DAY_LABELS } from "../../lib/time"
-import type { Heatmap as HeatmapData, Machine, MachineGroup } from "../../types"
+import type { Heatmap as HeatmapData, Machine } from "../../types"
 import { Card } from "../Card"
 import { Heatmap } from "../Heatmap"
 import { MachineTile } from "../MachineTile"
-import { ExportButton } from "./Popularity"
 
 const AXIS = { fontSize: 12, fill: "#57534e" }
 const GRID = "#E7E2D8"
 const BAR = "#1E7A4C"
 
-const REC_STYLE = {
-  buy: { icon: ShoppingCart, label: "Invest", tint: "#E2F4E6", ink: "#1B7234" },
-  replace: { icon: CircleSlash, label: "Rethink", tint: "#FCF3D2", ink: "#7A5A00" },
-  service: { icon: Wrench, label: "Service", tint: "#FDE8D7", ink: "#A04A06" },
-} as const
+const REC_HEADINGS: { type: recommendation["type"]; heading: string }[] = [
+  { type: "buy", heading: "Buy more" },
+  { type: "replace", heading: "Low use" },
+  { type: "service", heading: "Service" },
+]
 
 // buy / replace / service suggestions
-export function RecommendationsSection({ recs, onExport }: { recs: recommendation[]; onExport: () => void }) {
+export function RecommendationsSection({ recs }: { recs: recommendation[] }) {
   return (
-    <Card title="Investment recommendations" headingID="rec-title" action={<ExportButton onClick={onExport} label="CSV" />}>
+    <Card title="Investment recommendations" headingID="rec-title">
       {recs.length === 0 ? (
-        <p className="text-sm text-stone-600">Nothing stands out: no machine type is saturated and nothing is badly under-used.</p>
+        <p className="text-sm text-stone-700">Nothing to suggest right now.</p>
       ) : (
-        <ul className="space-y-2.5">
-          {recs.map((r) => {
-            const st = REC_STYLE[r.type]
-            const Icon = st.icon
+        <div className="space-y-4">
+          {REC_HEADINGS.map(({ type, heading }) => {
+            const list = recs.filter((r) => r.type === type)
+            if (list.length === 0) return null
             return (
-              <li key={r.title} className="flex gap-3 rounded-lg p-3" style={{ backgroundColor: st.tint }}>
-                <Icon size={20} className="mt-0.5 shrink-0" style={{ color: st.ink }} aria-hidden />
-                <div>
-                  <p className="font-semibold text-stone-900">
-                    <span className="mr-1.5 text-xs font-bold tracking-wide uppercase" style={{ color: st.ink }}>
-                      {st.label}
-                    </span>
-                    {r.title}
-                  </p>
-                  <p className="text-sm text-stone-700">{r.detail}</p>
-                </div>
-              </li>
+              <div key={type}>
+                <h3 className="text-sm font-semibold text-stone-900">{heading}</h3>
+                <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-stone-700">
+                  {list.map((r) => (
+                    <li key={r.title}>
+                      {r.title}. {r.detail}
+                    </li>
+                  ))}
+                </ul>
+              </div>
             )
           })}
-        </ul>
+        </div>
       )}
-      <p className="mt-3 text-xs text-stone-500">Generated from the last 4 weeks of sensor data. Thresholds are in src/lib/admin.ts.</p>
     </Card>
   )
 }
 
-export interface groupSaturation {
-  group: MachineGroup
-  values: number[][]
-  weekdayEvening: number // weekday 5–7 pm, pooled
-  operational: number
-}
-
-// how often every unit of a group or kind was busy at once
-export function SaturationSection({ groups, kinds, now }: { groups: groupSaturation[]; kinds: kindRow[]; now: Date }) {
+// how often every machine of a kind was taken at once, weekdays 5-7 pm
+export function AllTakenSection({ kinds }: { kinds: kindRow[] }) {
   const multi = kinds.filter((k) => k.units.length >= 2).sort((x, y) => y.weekdayEvening - x.weekdayEvening)
   return (
-    <Card title="Group demand vs supply" headingID="sat-title">
-      <p className="mb-4 text-sm text-stone-700">
-        <strong>Saturation</strong>: how often <em>every</em> in-service machine in a group was taken at the same time, so a new arrival had to wait. High
-        saturation means demand outstrips supply.
-      </p>
-      {multi.length > 0 && (
-        <div className="mb-5 overflow-x-auto">
+    <Card title="Supply vs Demand" headingID="sat-title">
+      <p className="mb-3 text-sm text-stone-700">All machines taken: how often every machine of this type was in use at the same time (weekdays 5–7 pm).</p>
+      {multi.length === 0 ? (
+        <p className="text-sm text-stone-700">No machine type has more than one unit.</p>
+      ) : (
+        <div className="overflow-x-auto">
           <table className="w-full min-w-[360px] text-sm">
-            <caption className="mb-1 text-left text-xs font-semibold tracking-wide text-stone-600 uppercase">
-              By kind: all units busy at once, weekday 5–7 pm
-            </caption>
+            <caption className="sr-only">All machines taken, weekdays 5–7 pm</caption>
             <tbody className="divide-y divide-stone-100">
               {multi.map((k) => (
                 <tr key={k.kind}>
                   <th scope="row" className="py-1.5 text-left font-medium text-stone-800">
                     {kindPlural(k.kind)} ×{k.units.length}
-                    <span className="block text-xs font-normal text-stone-500">{formatPercent(k.utilisation)} average use</span>
                   </th>
                   <td className="w-1/2 py-1.5">
                     <div className="h-2.5 overflow-hidden rounded-full bg-heat-0" aria-hidden>
                       <div className="h-full rounded-full bg-forest-mid" style={{ width: formatPercent(k.weekdayEvening) }} />
                     </div>
                   </td>
-                  <td className="py-1.5 pl-3 text-right font-semibold tabular-nums">{formatPercent(k.weekdayEvening)} all busy</td>
+                  <td className="py-1.5 pl-3 text-right font-semibold tabular-nums">{formatPercent(k.weekdayEvening)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
-      <div className="grid gap-5 lg:grid-cols-2">
-        {groups.map((g) => (
-          <div key={g.group}>
-            <h3 className="mb-1 text-sm font-bold" style={{ color: GROUP_STYLE[g.group].ink }}>
-              {GROUP_LABELS[g.group]} · {g.operational} in service · weekday 5–7 pm {formatPercent(g.weekdayEvening)}
-            </h3>
-            <Heatmap
-              heatmap={toHeatmap(g.values)}
-              now={now}
-              unit="all busy at once"
-              caption={`Share of each block when every ${GROUP_LABELS[g.group]} machine was busy at once`}
-            />
-          </div>
-        ))}
-      </div>
     </Card>
   )
-}
-
-// wraps a plain [day][block] grid as a heatmap so the Heatmap component can draw it
-function toHeatmap(values: number[][]): HeatmapData {
-  let best = { d: 0, b: 0, v: 0 }
-  for (let d = 0; d < values.length; d++) {
-    for (let b = 0; b < values[d].length; b++) {
-      const v = values[d][b]
-      if (v > best.v) best = { d, b, v }
-    }
-  }
-  return {
-    machineId: "ALL",
-    weeks: 4,
-    blocks: BLOCKS.map((b) => b.label),
-    days: [...DAY_LABELS],
-    values,
-    busiest: { day: DAY_LABELS[best.d], block: BLOCKS[best.b].label, value: best.v },
-  }
 }
 
 // whole gym heatmap + the 4 week trend
@@ -187,38 +137,16 @@ export function PeakHoursSection({ heatmap, trend, now }: { heatmap: HeatmapData
           </BarChart>
         </ResponsiveContainer>
       </div>
-      <p className="text-xs text-stone-500">“This week” is partial (up to now).</p>
     </Card>
   )
 }
 
-// session lengths and how long people rest between sets
-export function SessionInsightsSection({
-  byGroup,
-  perDay,
-  rests,
-}: {
-  byGroup: { group: MachineGroup; avgSeconds: number; sessions: number }[]
-  perDay: { date: string; count: number }[]
-  rests: restInsightsType
-}) {
+// sessions per day and how long people rest between sets
+export function SessionInsightsSection({ perDay, rests }: { perDay: { date: string; count: number }[]; rests: restInsightsType }) {
   const days = perDay.map((d) => ({ ...d, label: new Date(`${d.date}T12:00:00`).toLocaleDateString([], { day: "numeric", month: "short" }) }))
   return (
     <Card title="Session insights" headingID="sess-title">
-      <h3 className="text-sm font-semibold text-stone-800">Average session length by group</h3>
-      <dl className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {byGroup.map((g) => (
-          <div key={g.group} className="rounded-lg px-3 py-2" style={{ backgroundColor: GROUP_STYLE[g.group].tint }}>
-            <dt className="text-xs font-bold" style={{ color: GROUP_STYLE[g.group].ink }}>
-              {GROUP_LABELS[g.group]}
-            </dt>
-            <dd className="font-display text-2xl leading-none text-stone-900">{formatDuration(g.avgSeconds)}</dd>
-            <dd className="text-[11px] text-stone-600">{g.sessions} sessions</dd>
-          </div>
-        ))}
-      </dl>
-
-      <h3 className="mt-5 text-sm font-semibold text-stone-800">Sessions per day, whole gym</h3>
+      <h3 className="text-sm font-semibold text-stone-800">Sessions per day, whole gym</h3>
       <div className="h-48">
         <ResponsiveContainer>
           <LineChart data={days} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
@@ -232,11 +160,6 @@ export function SessionInsightsSection({
       </div>
 
       <h3 className="mt-5 text-sm font-semibold text-stone-800">Rests between sets</h3>
-      <p className="text-sm text-stone-700">
-        Average rest {formatDuration(rests.avgRestSeconds)}. <strong>{formatPercent(rests.longShare)}</strong> of rests run past 3 minutes and{" "}
-        <strong>{formatPercent(rests.nearTimeoutShare)}</strong> past 4, close to the 5-minute timeout that frees the machine. Long rests keep machines looking
-        taken.
-      </p>
       <div className="mt-2 h-40">
         <ResponsiveContainer>
           <BarChart data={rests.buckets} margin={{ top: 8, right: 8, bottom: 0, left: 0 }} barCategoryGap={2}>

@@ -11,6 +11,7 @@ import { Heatmap } from "../components/Heatmap"
 import { LiveStatus } from "../components/LiveStatus"
 import { MachineTile } from "../components/MachineTile"
 import { SessionLengthHistogram, SessionsPerDayChart, TodayVsTypicalChart } from "../components/machine/Charts"
+import { AdminOverride } from "../components/machine/AdminOverride"
 import { FirmwareWarning } from "../components/machine/FirmwareWarning"
 import { SensorDetails } from "../components/machine/SensorDetails"
 import { StateTimeline } from "../components/machine/StateTimeline"
@@ -18,7 +19,7 @@ import { StateBadge } from "../components/StateBadge"
 import { GROUP_LABELS, KIND_LABELS, LEGACY_IDS, SIMILAR_KINDS } from "../config/gym-layout"
 import { MIN_RECORDED_HOURS } from "../config/real-sensors"
 import { openStatus } from "../config/gym-hours"
-import { useBridge, useHeatmap, useMachine, useMachineHistory, useMachines, useNow, useSensorHealth, useTodayEvents } from "../hooks"
+import { useAdminSession, useBridge, useHeatmap, useMachine, useMachineHistory, useMachines, useNow, useSensorHealth, useTodayEvents } from "../hooks"
 import { quietestUpcomingBlocks } from "../lib/bestTimes"
 import { formatBlock, formatDate, formatDateTime, formatDay, formatDuration, formatPercent, formatRelative, ordinal } from "../lib/format"
 import { histogram } from "../lib/histogram"
@@ -47,6 +48,7 @@ export function MachinePage({ adminDetails = false }: { adminDetails?: boolean }
   const { events: history } = useMachineHistory(id)
   const todayEvents = useTodayEvents(id)
   const health = useSensorHealth(id)
+  const { session } = useAdminSession()
 
   const minute = Math.floor(now.getTime() / 60_000)
   // maintenance and offline time are left out of the charts (not counted as idle)
@@ -96,6 +98,8 @@ export function MachinePage({ adminDetails = false }: { adminDetails?: boolean }
       />
 
       <Header machine={machine} now={now} />
+
+      {session && <AdminOverride key={machine.id} machine={machine} />}
 
       {!adminDetails && (
           <Card title="Available alternatives" headingID="alt-title">

@@ -5,7 +5,7 @@
 import type { MachineGroup, MachineKind, MachineStats, Session, StateEvent } from "../types"
 import { eventsToIntervals, groupByMachine, isInUse } from "./intervals"
 import { downtimeMs, downtimeWindows, type downtimeWindow } from "./maintenance"
-import { BLOCKS, DAY_LABELS, addDays, blockIndexAt, mondayIndex, startOfDay } from "./time"
+import { addDays, blockIndexAt, mondayIndex, startOfDay } from "./time"
 
 export interface machineInfo {
   id: string
@@ -60,36 +60,6 @@ export function buildOccupancyGrid(
     cell[i] = b < 0 ? -1 : mondayIndex(t) * 7 + b
   }
   return { from, minutes, status, cell }
-}
-
-// 7 x 7 grid of zeros
-function emptyGrid() {
-  return DAY_LABELS.map(() => BLOCKS.map(() => 0))
-}
-
-// saturation, for each weekday x block the share of time EVERY operational machine in ids was in use at once
-// machines in maintenance dont count, and time with none operational gets skipped
-export function saturationByBlock(grid: occupancyGrid, ids: readonly string[]): number[][] {
-  const sat = emptyGrid()
-  const tot = emptyGrid()
-  const arrs = ids.map((id) => grid.status.get(id)).filter((a): a is Uint8Array => !!a)
-  for (let i = 0; i < grid.minutes; i++) {
-    const c = grid.cell[i]
-    if (c < 0) continue
-    let op = 0
-    let busy = 0
-    for (const a of arrs) {
-      if (a[i] === DOWN) continue
-      op++
-      if (a[i] === USED) busy++
-    }
-    if (op === 0) continue
-    const d = Math.floor(c / 7)
-    const b = c % 7
-    tot[d][b]++
-    if (busy === op) sat[d][b]++
-  }
-  return sat.map((row, d) => row.map((v, b) => (tot[d][b] ? v / tot[d][b] : 0)))
 }
 
 // saturation pooled over a set of (day, block) cells, weighted by time
@@ -243,14 +213,11 @@ export function recommendations(
     const s = saturationOver(grid, ids, weekdayEvening)
     const single = list.length === 1
     if (s < (single ? REC_THRESHOLDS.singleBusy : REC_THRESHOLDS.saturation)) continue
-    let all = `All ${list.length} were`
-    if (single) all = `${list[0].name} is the only one and was`
-    else if (list.length === 2) all = "Both were"
     buy.push({
       type: "buy",
       machineIds: ids,
       title: single ? `Consider a second ${label}` : `Buy another ${label}`,
-      detail: `${all} ${single ? "taken" : "busy at once"} during ${pct(s)} of weekday 5–7 pm time (in-service time only).`,
+      detail: `${single ? "Taken" : "All busy at once"} ${pct(s)} of weekday 5–7 pm.`,
       value: s,
     })
   }
@@ -263,7 +230,7 @@ export function recommendations(
         type: "replace",
         machineIds: [r.id],
         title: `Rethink the ${r.name.toLowerCase()}`,
-        detail: `${r.name} is used ${pct(r.utilisation)} of the time (${r.sessions} sessions in 4 weeks). Consider replacing or relocating it.`,
+        detail: `Used ${pct(r.utilisation)} of the time, ${r.sessions} sessions in 4 weeks.`,
         value: r.utilisation,
       })
     }
@@ -273,7 +240,7 @@ export function recommendations(
         type: "service",
         machineIds: [r.id],
         title: `Check the service plan for ${r.name}`,
-        detail: `Out of service ${Math.round(r.downtimeHours)} h in the last 4 weeks (${n} incident${n === 1 ? "" : "s"} on record).`,
+        detail: `Out of service ${Math.round(r.downtimeHours)} h in 4 weeks.`,
         value: r.downtimeHours,
       })
     }
@@ -323,37 +290,9 @@ export function restInsights(events: readonly StateEvent[], sessions: readonly S
   }
 }
 
-// average workout time per group
-export function avgWorkoutByGroup(
-  sessions: readonly Session[],
-  machines: readonly machineInfo[],
-): { group: MachineGroup; avgSeconds: number; sessions: number }[] {
-  const groupOf = new Map(machines.map((m) => [m.id, m.group]))
-  const acc = new Map<MachineGroup, { s: number; n: number }>()
-  for (const s of sessions) {
-    const g = groupOf.get(s.machineId)
-    if (!g) continue
-    const a = acc.get(g) ?? { s: 0, n: 0 }
-    a.s += s.workoutSeconds
-    a.n++
-    acc.set(g, a)
-  }
-  return [...acc].map(([group, { s, n }]) => ({ group, avgSeconds: s / n, sessions: n }))
-}
-
 // total completed sessions per day across all machines
 export function sessionsPerDayTotal(stats: readonly MachineStats[]): { date: string; count: number }[] {
   const acc = new Map<string, number>()
   for (const s of stats) for (const d of s.sessionsPerDay) acc.set(d.date, (acc.get(d.date) ?? 0) + d.count)
   return [...acc].sort((a, b) => a[0].localeCompare(b[0])).map(([date, count]) => ({ date, count }))
-}
-
-// RFC 4180 CSV
-export function toCSV(rows: readonly (readonly (string | number)[])[]): string {
-  // quotes a cell only if it needs it
-  function cell(v: string | number) {
-    const s = String(v)
-    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
-  }
-  return rows.map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n"
 }

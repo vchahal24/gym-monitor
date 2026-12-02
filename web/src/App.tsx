@@ -23,10 +23,7 @@ const AdminPages = {
   investments: lazy(() => admin().then((m) => ({ default: m.InvestmentsPage }))),
   "peak-hours": lazy(() => admin().then((m) => ({ default: m.PeakHoursPage }))),
   sessions: lazy(() => admin().then((m) => ({ default: m.SessionsPage }))),
-  maintenance: lazy(() => admin().then((m) => ({ default: m.MaintenancePage }))),
-  "machine-control": lazy(() => admin().then((m) => ({ default: m.MachineControlPage }))),
   sensors: lazy(() => admin().then((m) => ({ default: m.SensorsPage }))),
-  exports: lazy(() => admin().then((m) => ({ default: m.ExportsPage }))),
 }
 const AdminLoginPage = lazy(() => import("./pages/AdminLoginPage").then((m) => ({ default: m.AdminLoginPage })))
 

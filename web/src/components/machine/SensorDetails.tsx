@@ -4,7 +4,7 @@
 import { Activity } from "lucide-react"
 import { formatDate, formatDuration, formatRelative } from "../../lib/format"
 import type { Machine, machineTiming, recordingInfo } from "../../types"
-import { offlineLabel } from "../stateMeta"
+import { OFFLINE_BANNER } from "../stateMeta"
 
 // dynamic g from the heartbeats and state packets, XBee address, boot id, last heartbeat, time online,
 // the firmware timing in use and how much real data has been recorded
@@ -46,7 +46,7 @@ export function SensorDetails({
         <p className="mt-1 text-xs text-stone-600">
           {reporting
             ? `From the latest packet${thresholdG !== undefined ? `, movement counts from ${thresholdG.toFixed(2)} g (the line)` : ""}`
-            : offlineLabel(machine).label}
+            : OFFLINE_BANNER.label}
         </p>
       </div>
       <dl className="grid grid-cols-2 gap-x-3 gap-y-2">

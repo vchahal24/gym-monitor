@@ -1,10 +1,8 @@
 // DATA HOOKS
 // Purpose: every hook components get data through, nothing imports a data source directly
 
-import { useMemo, useState, useSyncExternalStore } from "react"
+import { useMemo, useSyncExternalStore } from "react"
 import { GYM_LAYOUT } from "../config/gym-layout"
-import { buildNotifications } from "../lib/notifications"
-import { readJSON, writeJSON } from "../lib/storage"
 import { adminSession } from "../data/adminSession"
 import { AuthError, notFoundError, type bridgeInfo, type demoControls } from "../data/DataSource"
 import { busiestBlockToday, type busiestTodayType } from "../lib/summary"
@@ -317,71 +315,12 @@ export function useAllSensorHealth(): Machine[] | undefined {
   }, [data, live])
 }
 
-// admin state overrides plus the audit log (refetched after each change and on live override messages)
-export function useMachineControl() {
+// admin state overrides (one-off or hold), the live store picks the change up like any other
+export function useOverrideActions() {
   const { ds } = useDataContext()
   const wrap = useAdminCall()
-  const session = useSyncExternalStore(adminSession.subscribe, adminSession.get)
-  const snap = useLiveSnapshot()
-  const overrideKey = snap.machines.map((m) => (m.override ? `${m.id}${m.override.at}` : "")).join("")
-  const [nonce, setNonce] = useState(0)
-  const { data: log, error } = useFetch(session ? `overrides#${overrideKey}:${nonce}` : null, () => ds.getOverrides(session!.token))
-  function after<T>(p: Promise<T>) {
-    return p.finally(() => setNonce((n) => n + 1))
-  }
   return {
-    log,
-    error,
-    set: (id: string, state: MachineState, mode: overrideMode) => after(wrap((t) => ds.setOverride(id, state, mode, t))),
-    release: (id: string) => after(wrap((t) => ds.releaseOverride(id, t))),
-  }
-}
-
-const DISMISSED_KEY = "gym-monitor.admin.dismissed-notifications"
-// dismissed notification ids in localStorage + listeners so every bell stays in sync
-const dismissedStore = (() => {
-  const raw = readJSON<unknown>(DISMISSED_KEY, [])
-  const ids = Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string") : []
-  let snapshot = new Set(ids)
-  const listeners = new Set<() => void>()
-  return {
-    get: () => snapshot,
-    add(next: string[]) {
-      snapshot = new Set([...snapshot, ...next])
-      // keep the list from growing forever, old incident ids never come back anyway
-      writeJSON(DISMISSED_KEY, [...snapshot].slice(-300))
-      for (const l of listeners) l()
-    },
-    subscribe(fn: () => void) {
-      listeners.add(fn)
-      return () => {
-        listeners.delete(fn)
-      }
-    },
-  }
-})()
-
-// admin notifications: machines due for service, offline nodes and long holds
-// dismissed ids are remembered in localStorage
-export function useNotifications(admin?: { events: StateEvent[]; stats: MachineStats[] }) {
-  const { machines } = useLiveSnapshot()
-  const now = useNow(30_000)
-  const dismissed = useSyncExternalStore(dismissedStore.subscribe, dismissedStore.get)
-  const all = useMemo(
-    () =>
-      buildNotifications({
-        now: now.getTime(),
-        machines,
-        events: admin?.events,
-        maintenance: admin ? new Map(admin.stats.map((s) => [s.machineId, s.maintenanceHistory])) : undefined,
-      }),
-    [now, machines, admin],
-  )
-  const unread = all.filter((n) => !dismissed.has(n.id))
-  return {
-    all,
-    unread,
-    dismiss: (id: string) => dismissedStore.add([id]),
-    dismissAll: () => dismissedStore.add(unread.map((n) => n.id)),
+    set: (id: string, state: MachineState, mode: overrideMode) => wrap((t) => ds.setOverride(id, state, mode, t)),
+    release: (id: string) => wrap((t) => ds.releaseOverride(id, t)),
   }
 }

@@ -7,9 +7,8 @@ import { displayStatus } from "../lib/machine"
 import { nowFor } from "../lib/timing"
 import type { Machine } from "../types"
 import { MachineTile } from "./MachineTile"
-import { RestingCountdown } from "./RestingCountdown"
 import { StateBadge } from "./StateBadge"
-import { offlineLabel } from "./stateMeta"
+import { OFFLINE_BANNER } from "./stateMeta"
 
 // compact list of machines, the text version of the floor map and the main view on phones
 export function MachineList({ machines, now }: { machines: Machine[]; now: Date }) {
@@ -33,8 +32,7 @@ export function MachineList({ machines, now }: { machines: Machine[]; now: Date 
                   ? `Since ${formatDate(m.maintenance.since)}${m.maintenance.expectedBack ? ` · back ${formatDate(m.maintenance.expectedBack)}` : ""}`
                   : m.online
                     ? `for ${formatDuration((nowFor(m, now).getTime() - Date.parse(m.since)) / 1000)}`
-                    : offlineLabel(m).label}
-                {m.online && !m.maintenance && <RestingCountdown machine={m} now={now} short className="ml-1 before:content-['·_']" />}
+                    : OFFLINE_BANNER.label}
               </span>
             </span>
             <StateBadge state={displayStatus(m)} />
